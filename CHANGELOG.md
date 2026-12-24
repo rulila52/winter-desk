@@ -2,7 +2,7 @@
 
 ## 0.1.1 · 25.12.2026
 
-- Fix a Swift compiler type mismatch in winter horizon geometry. Added native macOS CI build checks.
+- Fix Swift compiler errors in winter horizon geometry and the control panel size modifiers. Added native macOS CI build checks.
 
 ## 0.1.0 · 24.12.2026 (prototype)
 

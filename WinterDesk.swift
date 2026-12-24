@@ -317,7 +317,7 @@ struct WinterDeskPanel: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Quit",action:controller.quit)
             }
-        }.padding(16).frame(width:400,minHeight:400)
+        }.padding(16).frame(width:400).frame(minHeight:400)
     }
 }
 
