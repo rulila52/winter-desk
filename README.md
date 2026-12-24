@@ -15,12 +15,11 @@ This builds the current source, verifies its ad-hoc signature, replaces only the
 ## Play
 
 - Click the snowflake in the menu bar, or open Winter Desk again from Applications to recover the control panel.
-- **Atmosphere:** normal desktop operation; clicks pass through the decoration layer. Snow intensity, glowing lights, optional winter landscape, screen-independent compositions, reduce motion.
-- **Decorate:** choose an ornament and click the tree, drag a placed ornament, draw a light string or tinsel by dragging across branches, place stars, move the tree, erase decorations. Resize the selected monitor's tree. Undress tree removes ornaments and garlands; Reset restores the starter composition.
-- **Play:** click to throw snowballs; snow marks disappear automatically. Select Snowman and click three times near the same location to build a snowman.
-- **Finish / Esc:** immediately return to normal desktop input. Closing the panel or switching to another app also exits interaction.
+- **Atmosphere:** click-through desktop, snowfall, steady/twinkling/off lights, optional winter backdrop and a wandering reindeer. Above windows and the occasional Christmas greeting are off by default; their windows never accept clicks or focus. Preview the greeting immediately or let it appear for 3.5 seconds at random 4–9 minute intervals.
+- **Decorate:** choose a tool, color, and display; click Start on desktop to hide the panel and transfer focus to the selected display. Ornaments and strokes stay within the actual branches; a star snaps to the top. Surprise me creates another festive composition, Undo restores the previous decorations. Move, resize, undress and reset the tree; toggle presents.
+- **Play:** choose snowballs, snowman or gifts and Start on desktop. Snow marks melt; click three times near the same location to build a snowman; click presents to release stars.
+- **Finish / Esc:** restore normal clicks immediately. Reopen the panel from the menu bar to change tools or stop. Switching to another app, closing the panel, changing displays, or disabling decorations also exits interaction. No interaction mode is persisted.
 - Toggle the main switch to hide everything, or Quit. Original wallpaper and real files remain unchanged.
-
 ## State and limits
 
 Per-display decorations use normalized coordinates and local UserDefaults JSON. The app always starts in Atmosphere mode. Only its explicit interactive modes receive clicks within its own desktop windows; ordinary application windows remain above them. Snow and animation are bounded and set to 30 FPS; reduce motion disables falling flakes and twinkle. The optional backdrop is a separate lower-level window, not a wallpaper replacement.

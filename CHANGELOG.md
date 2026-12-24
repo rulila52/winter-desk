@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 - 25.12.2026
+
+- Separated Atmosphere, Decorate and Play controls. Start on desktop hides the panel and focuses the selected display; Escape, finishing or switching apps restores normal input.
+- Decorations now follow the actual tree branches, with a single treetop star and continuous garland strokes. Added Surprise me with Undo, steady/twinkling lights, presents with playful star bursts and an optional wandering reindeer, an above-window option and occasional Christmas greetings.
+- Preserved old settings, backing up the pre-migration composition; expanded model tests.
+
 ## 0.1.1 · 25.12.2026
 
 - Fix Swift compiler errors in winter horizon geometry and the control panel size modifiers. Added native macOS CI build checks.

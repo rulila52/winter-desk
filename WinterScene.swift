@@ -4,10 +4,16 @@ import SpriteKit
 final class WinterScene: SKScene {
     private let treeNode = SKNode()
     private let decorations = SKNode()
+    private let giftBoxes = SKNode()
+    private let giftPositions = [DeskPoint(x:0.23,y:0.015),DeskPoint(x:0.50,y:0.012),DeskPoint(x:0.78,y:0.015)]
     private let snowmen = SKNode()
     private let effects = SKNode()
     private var snow: SKEmitterNode?
+    private var deer:SKNode?
+    private var deerSize:CGSize = .zero
+    private var deerAnimated=false
     private var pendingStroke: [DeskPoint] = []
+    private var strokeEnded = false
     private var draft: SKNode?
     private var moveOffset: CGPoint?
     private var movingOrnament: UUID?
@@ -26,6 +32,7 @@ final class WinterScene: SKScene {
         configured = true
         treeNode.addChild(WinterArt.tree())
         decorations.zPosition=1;treeNode.addChild(decorations)
+        giftBoxes.zPosition=4;treeNode.addChild(giftBoxes)
         treeNode.zPosition=5;addChild(treeNode)
         snowmen.zPosition=6;addChild(snowmen)
         effects.zPosition=8;addChild(effects)
@@ -39,7 +46,7 @@ final class WinterScene: SKScene {
         self.mode=mode;self.tool=tool;self.color=color
         if configured {redraw()}
     }
-    func cancelPending() {pendingStroke=[];draft?.removeFromParent();draft=nil;moveOffset=nil;movingOrnament=nil}
+    func cancelPending() {pendingStroke=[];strokeEnded=false;draft?.removeFromParent();draft=nil;moveOffset=nil;movingOrnament=nil}
     private func local(_ p: DeskPoint) -> CGPoint {
         CGPoint(x:CGFloat(p.x)*WinterArt.treeWidth,y:CGFloat(p.y)*WinterArt.treeHeight)
     }
@@ -70,6 +77,12 @@ final class WinterScene: SKScene {
             node.position=local(o.point);node.zPosition=3;decorations.addChild(node)
         }
         for g in composition.garlands {decorations.addChild(garlandNode(g))}
+        giftBoxes.removeAllChildren()
+        if settings.presentsVisible {
+            for (p,c) in zip(giftPositions,[OrnamentColor.ruby,.ice,.green]) {
+                let node=WinterArt.gift(c);node.position=local(p);giftBoxes.addChild(node)
+            }
+        }
         snowmen.removeAllChildren()
         for figure in composition.snowmen {
             let n=WinterArt.snowman(stage:figure.stage),p=scenePoint(figure.point)
@@ -77,7 +90,7 @@ final class WinterScene: SKScene {
             n.setScale(min(1.0,size.height/680));snowmen.addChild(n)
         }
         snowmen.isHidden = !settings.decorationsVisible
-        effects.isHidden = !settings.decorationsVisible;updateSnow()
+        effects.isHidden = !settings.decorationsVisible;updateSnow();updateReindeer()
     }
 
 
@@ -96,7 +109,7 @@ final class WinterScene: SKScene {
                 let lamp=WinterArt.circle(3.2,settings.lights ? g.color.native : .darkGray,at:p)
                 if settings.lights {
                     lamp.glowWidth=4
-                    if !settings.reducedMotion {
+                    if settings.lightingMode == .twinkle && !settings.reducedMotion {
                         lamp.run(SKAction.repeatForever(SKAction.sequence([
                             SKAction.wait(forDuration:Double(i%5)*0.12),
                             SKAction.fadeAlpha(to:0.55,duration:1.2),
@@ -109,6 +122,29 @@ final class WinterScene: SKScene {
         }
         node.zPosition=2
         return node
+    }
+    private func updateReindeer() {
+        guard settings.wanderingReindeer == true, settings.reindeerAboveWindows != true, settings.decorationsVisible else {
+            deer?.removeFromParent();deer=nil;return
+        }
+        let animated = !settings.reducedMotion
+        guard deer == nil || deerSize != size || deerAnimated != animated else {return}
+        deer?.removeFromParent()
+        let actor=WinterArt.reindeer(animated:animated)
+        let scale=min(0.85,max(0.4,size.height/900))
+        actor.setScale(scale);actor.zPosition=7
+        let left=min(size.width/2,80*scale),right=max(left,size.width-80*scale)
+        actor.position=CGPoint(x:animated ? left : right,y:12)
+        addChild(actor);deer=actor;deerSize=size;deerAnimated=animated
+        if animated && right>left {
+            let duration=TimeInterval(max(2,(right-left)/42))
+            actor.run(SKAction.repeatForever(SKAction.sequence([
+                SKAction.moveTo(x:right,duration:duration),SKAction.wait(forDuration:1.5),
+                SKAction.scaleX(to:-scale,duration:0.16),
+                SKAction.moveTo(x:left,duration:duration),SKAction.wait(forDuration:1.5),
+                SKAction.scaleX(to:scale,duration:0.16)
+            ])))
+        }
     }
     private func updateSnow() {
         if settings.snowfall && settings.decorationsVisible && !settings.reducedMotion {
@@ -138,15 +174,17 @@ final class WinterScene: SKScene {
         let p=event.location(in:self)
         if mode == .play {
             if tool == .snowman {composition.addSnow(at:normalized(p));changed()}
+            else if tool == .gift {openGift(at:p)}
             else {throwSnowball(to:p)}
             return
         }
         switch tool {
         case .moveTree:
+            guard let point = treePoint(p), TreeGeometry.contains(point) else { return }
             moveOffset=CGPoint(x:p.x-(treeNode.position.x+WinterArt.treeWidth*treeNode.xScale/2),y:p.y-treeNode.position.y)
         case .ornament,.star:
-            if let point=treePoint(p) {
-                if let nearest=composition.ornaments.min(by:{$0.point.distance(to:point)<$1.point.distance(to:point)}), nearest.point.distance(to:point)<0.035 {movingOrnament=nearest.id;return}
+            if let point=treePoint(p), TreeGeometry.contains(point) || (tool == .star && point.distance(to:TreeGeometry.starPoint)<0.07) {
+                if let nearest=composition.ornaments.filter({ !$0.star }).min(by:{$0.point.distance(to:point)<$1.point.distance(to:point)}), nearest.point.distance(to:point)<0.035 && tool == .ornament {movingOrnament=nearest.id;return}
                 composition.addOrnament(at:point,color:color,star:tool == .star)
                 changed()
                 if tool == .star && !settings.reducedMotion {
@@ -159,19 +197,20 @@ final class WinterScene: SKScene {
                 composition.snowmen.remove(at:i);changed()
             }
         case .lights,.tinsel:
-            if let point=treePoint(p) {pendingStroke=[point]}
-        case .snowman,.snowball: break
+            if let point=treePoint(p), TreeGeometry.contains(point) {pendingStroke=[point];strokeEnded=false}
+        case .snowman,.snowball,.gift: break
         }
     }
     override func mouseDragged(with event: NSEvent) {
         guard mode == .decorate else {return}
         let p=event.location(in:self)
-        if let movingOrnament, let i=composition.ornaments.firstIndex(where:{$0.id==movingOrnament}), let point=treePoint(p) {
+        if let movingOrnament, let i=composition.ornaments.firstIndex(where:{$0.id==movingOrnament}), let point=treePoint(p), TreeGeometry.contains(point) {
             composition.ornaments[i].point=point;redraw()
         } else if tool == .moveTree, let offset=moveOffset {
             composition.tree=normalized(CGPoint(x:p.x-offset.x,y:p.y-offset.y))
             layoutTree()
-        } else if (tool == .lights || tool == .tinsel), let point=treePoint(p), let last=pendingStroke.last {
+        } else if (tool == .lights || tool == .tinsel), let last=pendingStroke.last, !strokeEnded {
+            guard let point=treePoint(p), TreeGeometry.segmentFits(from:last,to:point) else {strokeEnded=true;return}
             guard pendingStroke.count<400,last.distance(to:point)>0.008 else {return}
             pendingStroke.append(point)
             draft?.removeFromParent()
@@ -184,8 +223,9 @@ final class WinterScene: SKScene {
         if movingOrnament != nil {movingOrnament=nil;changed()}
         else if tool == .moveTree, moveOffset != nil {moveOffset=nil;changed()}
         else if tool == .lights || tool == .tinsel {
-            if pendingStroke.count>=2 && composition.garlands.count<35 {
-                composition.garlands.append(Garland(points:pendingStroke,color:color,tinsel:tool == .tinsel))
+            let valid=TreeGeometry.validStroke(pendingStroke)
+            if valid.count>=2 && composition.garlands.count<35 {
+                composition.garlands.append(Garland(points:valid,color:color,tinsel:tool == .tinsel))
             }
             cancelPending();changed()
         }
@@ -194,6 +234,28 @@ final class WinterScene: SKScene {
         if event.keyCode == 53 {onEscape?()} else {super.keyDown(with:event)}
     }
 
+    private func openGift(at p:CGPoint) {
+        guard settings.presentsVisible, let q=treePoint(p),
+              let index=giftPositions.indices.min(by:{giftPositions[$0].distance(to:q)<giftPositions[$1].distance(to:q)}),
+              abs(giftPositions[index].x-q.x)<0.10, q.y<0.15,
+              giftBoxes.children.indices.contains(index) else {return}
+        let box=giftBoxes.children[index]
+        if box.hasActions() {return}
+        if effects.children.count>45 {effects.children.first?.removeFromParent()}
+        if !settings.reducedMotion {
+            box.run(SKAction.sequence([SKAction.scale(to:1.15,duration:0.12),SKAction.scale(to:1,duration:0.26)]))
+        }
+        let burst=SKNode();burst.position=treeNode.convert(CGPoint(x:box.position.x,y:box.position.y+36),to:self);effects.addChild(burst)
+        let palette:[OrnamentColor]=[.gold,.ruby,.ice,.pearl]
+        for i in 0..<12 {
+            let star=WinterArt.star(palette[i % palette.count]);star.setScale(0.35);burst.addChild(star)
+            let angle=CGFloat(i)*2*CGFloat.pi/12, radius=CGFloat(35+i%3*18)
+            let target=CGPoint(x:cos(angle)*radius,y:sin(angle)*radius+24)
+            if settings.reducedMotion {star.position=target}
+            else {star.run(SKAction.move(to:target,duration:0.5))}
+        }
+        burst.run(SKAction.sequence([SKAction.wait(forDuration:0.8),SKAction.fadeOut(withDuration:0.6),SKAction.removeFromParent()]))
+    }
     func clearEffects() {effects.removeAllChildren()}
     private func throwSnowball(to p: CGPoint) {
         if effects.children.count>45 {effects.children.first?.removeFromParent()}

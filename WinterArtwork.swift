@@ -16,8 +16,8 @@ extension OrnamentColor {
     }
 }
 enum WinterArt {
-    static let treeWidth: CGFloat = 300
-    static let treeHeight: CGFloat = 400
+    static let treeWidth = CGFloat(TreeGeometry.width)
+    static let treeHeight = CGFloat(TreeGeometry.height)
     static func shape(_ points: [CGPoint], fill: NSColor, stroke: NSColor = .clear, width: CGFloat = 1) -> SKShapeNode {
         let p = CGMutablePath()
         if let first = points.first { p.move(to:first); points.dropFirst().forEach { p.addLine(to:$0) }; p.closeSubpath() }
@@ -44,18 +44,8 @@ enum WinterArt {
             let base = CGFloat(37+tier*57), apex = base + CGFloat(133-tier*5)
             let half = CGFloat(145-tier*24), center = CGFloat(150)
             // Irregular layered branches, alternating deep shades and lighter needle tips.
-            var contour=[CGPoint(x:center,y:apex)]
-            for j in 1...8 {
-                let t=CGFloat(j)/8
-                let wobble: CGFloat = j.isMultiple(of:2) ? 0.90 : 1.05
-                contour.append(CGPoint(x:center-half*t*wobble,y:apex-(apex-base)*t))
-                if j<8 {contour.append(CGPoint(x:center-half*t*0.75,y:apex-(apex-base)*t+4))}
-            }
-            contour.append(contentsOf:[CGPoint(x:center-half*0.65,y:base+4),CGPoint(x:center-half*0.36,y:base-8),CGPoint(x:center,y:base+2),CGPoint(x:center+half*0.37,y:base-8),CGPoint(x:center+half*0.68,y:base+4),CGPoint(x:center+half,y:base)])
-            for j in stride(from:7,through:1,by:-1) {
-                let t=CGFloat(j)/8
-                contour.append(CGPoint(x:center+half*t*0.78,y:apex-(apex-base)*t+5))
-                contour.append(CGPoint(x:center+half*t,y:apex-(apex-base)*t))
+            let contour = TreeGeometry.contour(tier: tier).map {
+                CGPoint(x: CGFloat($0.x)*treeWidth, y: CGFloat($0.y)*treeHeight)
             }
             let dark=ink(0.045,0.18+CGFloat(tier)*0.012,0.12+CGFloat(tier)*0.008)
             let shade=shape(contour,fill:dark);root.addChild(shade)
@@ -92,6 +82,55 @@ enum WinterArt {
             return CGPoint(x:cos(angle)*r,y:sin(angle)*r)
         }
         let n=shape(points,fill:color.native,stroke:ink(1,0.92,0.65),width:1.4); n.glowWidth=2;return n
+    }
+    static func reindeer(animated:Bool) -> SKNode {
+        let n=SKNode(), brown=ink(0.52,0.29,0.14), pale=ink(0.88,0.72,0.49), dark=ink(0.24,0.15,0.09)
+        n.addChild(ellipse(88,14,ink(0.03,0.08,0.12,0.22),at:CGPoint(x:0,y:1)))
+        for (i,x) in [-24.0,-12.0,12.0,25.0].enumerated() {
+            let leg=SKNode();leg.position=CGPoint(x:CGFloat(x),y:29)
+            leg.addChild(line([.zero,CGPoint(x:-3,y:-14),CGPoint(x:2,y:-26)],color:i.isMultiple(of:2) ? brown : dark,width:6))
+            leg.addChild(line([CGPoint(x:0,y:-26),CGPoint(x:5,y:-26)],color:dark,width:5))
+            n.addChild(leg)
+            if animated {
+                let angle:CGFloat=i.isMultiple(of:2) ? 0.24 : -0.24
+                leg.run(SKAction.repeatForever(SKAction.sequence([SKAction.rotate(toAngle:angle,duration:0.32),SKAction.rotate(toAngle:-angle,duration:0.32)])))
+            }
+        }
+        n.addChild(ellipse(74,38,brown,at:CGPoint(x:0,y:40)))
+        n.addChild(ellipse(50,22,pale.withAlphaComponent(0.7),at:CGPoint(x:0,y:31)))
+        n.addChild(line([CGPoint(x:24,y:42),CGPoint(x:39,y:65)],color:brown,width:20))
+        n.addChild(ellipse(32,27,brown,at:CGPoint(x:44,y:70)))
+        n.addChild(ellipse(20,15,pale,at:CGPoint(x:55,y:64)))
+        n.addChild(circle(5,ink(0.92,0.12,0.19),at:CGPoint(x:63,y:65)))
+        n.addChild(circle(2.5,dark,at:CGPoint(x:47,y:75)))
+        n.addChild(ellipse(18,7,brown,at:CGPoint(x:30,y:81)))
+        n.addChild(ellipse(17,9,pale,at:CGPoint(x:-37,y:48)))
+        for x in [36.0,47.0] {
+            let a=CGFloat(x)
+            n.addChild(line([CGPoint(x:a,y:80),CGPoint(x:a-4,y:101),CGPoint(x:a+1,y:110)],color:dark,width:3))
+            n.addChild(line([CGPoint(x:a-3,y:96),CGPoint(x:a-13,y:104)],color:dark,width:3))
+            n.addChild(line([CGPoint(x:a-2,y:100),CGPoint(x:a+8,y:105)],color:dark,width:3))
+        }
+        n.addChild(line([CGPoint(x:29,y:52),CGPoint(x:45,y:52)],color:ink(0.79,0.10,0.14),width:5))
+        n.addChild(circle(4,ink(1,0.78,0.24),at:CGPoint(x:39,y:49)))
+        return n
+    }
+    static func gift(_ color: OrnamentColor) -> SKNode {
+        let n=SKNode()
+        n.addChild(ellipse(52,12,ink(0.03,0.07,0.1,0.30),at:CGPoint(x:0,y:2)))
+        let box=SKShapeNode(rectOf:CGSize(width:44,height:31),cornerRadius:3)
+        box.position=CGPoint(x:0,y:18);box.fillColor=color.native;box.strokeColor=ink(0.12,0.12,0.12,0.65)
+        n.addChild(box)
+        let lid=SKShapeNode(rectOf:CGSize(width:48,height:9),cornerRadius:2)
+        lid.position=CGPoint(x:0,y:33);lid.fillColor=color.native.blended(withFraction:0.15,of:.white) ?? color.native;lid.strokeColor = .clear
+        n.addChild(lid)
+        n.addChild(line([CGPoint(x:0,y:4),CGPoint(x:0,y:37)],color:ink(1,0.84,0.38),width:5))
+        n.addChild(line([CGPoint(x:-21,y:19),CGPoint(x:21,y:19)],color:ink(1,0.84,0.38),width:4))
+        for x in [-8.0,8.0] {
+            let bow=ellipse(15,8,ink(1,0.84,0.38),at:CGPoint(x:CGFloat(x),y:40))
+            bow.zRotation=CGFloat(x)*0.07;n.addChild(bow)
+        }
+        return n
     }
     static func snowman(stage: Int) -> SKNode {
         let n=SKNode()
