@@ -232,7 +232,7 @@ final class WinterBackdrop: NSView {
         NSGradient(colors:colors)?.draw(in:b,angle:90)
         for layer in 0..<3 {
             let path=NSBezierPath()
-            let horizon=b.height*CGFloat(0.30-layer*0.075)
+            let horizon=b.height*(0.30-CGFloat(layer)*0.075)
             path.move(to:.zero);path.line(to:CGPoint(x:0,y:horizon))
             for i in 1...24 {
                 let t=CGFloat(i)/24
