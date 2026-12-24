@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import SpriteKit
 import ServiceManagement
+import ColorSync
 
 final class DesktopWindow: NSWindow {
     var interactive = false
@@ -41,7 +42,7 @@ final class FloatingReindeer: NSObject {
         actor=WinterArt.reindeer(animated:animated);actor.setScale(0.85)
         actor.position=CGPoint(x:size.width/2,y:5);scene.addChild(actor)
         super.init()
-        window.contentView=view;view.presentScene(scene);window.orderFrontRegardless()
+        window.contentView=view;view.presentScene(scene);window.setFrame(rect,display:false);window.orderFrontRegardless()
         if animated && bounds.width>size.width {
             let t=Timer(timeInterval:1.0/24,target:self,selector:#selector(step(_:)),userInfo:nil,repeats:true)
             RunLoop.main.add(t,forMode:.common);timer=t
@@ -65,10 +66,12 @@ final class DesktopLayer {
     let overlay: DesktopWindow
     let view: SKView
     let scene: WinterScene
-    private let visibleBounds:NSRect
+    let visibleBounds:NSRect
+    private let fullBounds:NSRect
+    private let backingScale:CGFloat
     private var floatingDeer:FloatingReindeer?
     init(screen: NSScreen) {
-        let bounds=screen.visibleFrame;visibleBounds=bounds
+        let bounds=screen.visibleFrame;visibleBounds=bounds;fullBounds=screen.frame;backingScale=screen.backingScaleFactor
         backdrop=DesktopWindow(contentRect:screen.frame,styleMask:.borderless,backing:.buffered,defer:false)
         backdrop.level=NSWindow.Level(rawValue:Int(CGWindowLevelForKey(.desktopWindow))+1)
         backdrop.contentView=WinterBackdrop(frame:NSRect(origin:.zero,size:screen.frame.size))
@@ -84,6 +87,8 @@ final class DesktopLayer {
             window.collectionBehavior=[.canJoinAllSpaces,.stationary,.ignoresCycle]
             window.hidesOnDeactivate=false
         }
+        backdrop.setFrame(screen.frame,display:false)
+        overlay.setFrame(bounds,display:false)
         view=InteractiveDeskView(frame:NSRect(origin:.zero,size:bounds.size))
         view.allowsTransparency=true
         view.preferredFramesPerSecond=30
@@ -91,6 +96,9 @@ final class DesktopLayer {
         scene=WinterScene(size:bounds.size);scene.scaleMode = .resizeFill
         overlay.contentView=view
         view.presentScene(scene)
+    }
+    func matches(_ screen:NSScreen)->Bool {
+        fullBounds==screen.frame && visibleBounds==screen.visibleFrame && backingScale==screen.backingScaleFactor
     }
     func updateFloatingDeer(_ settings:WinterSettings) {
         let enabled=settings.decorationsVisible && settings.wanderingReindeer == true && settings.reindeerAboveWindows == true
@@ -113,10 +121,11 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
     @Published private(set) var tool:DeskTool = .ornament
     @Published var color:OrnamentColor = .ruby
     @Published private(set) var displays:[DisplayChoice]=[]
-    @Published var activeDisplayID=""
+    @Published private(set) var activeDisplayID=""
     @Published var openAtLogin=false
     @Published var notice:String?
     private var layers:[String:DesktopLayer]=[:]
+    private var interactionGeneration=0
     @Published private var undoCompositions:[String:DeskComposition]=[:]
     private var statusItem:NSStatusItem!
     private var panel:NSPanel?
@@ -145,6 +154,7 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         }
         let defaults=UserDefaults.standard
         if defaults.data(forKey:"winterDesk.preBranchGeometryBackup")==nil,let previous=defaults.data(forKey:"winterDesk.settings.v1") {defaults.set(previous,forKey:"winterDesk.preBranchGeometryBackup")}
+        if defaults.data(forKey:"winterDesk.preDisplayUUIDBackup")==nil,let previous=defaults.data(forKey:"winterDesk.settings.v1") {defaults.set(previous,forKey:"winterDesk.preDisplayUUIDBackup")}
         rebuildDisplays()
         if !UserDefaults.standard.bool(forKey:"winterDesk.hasLaunched") {
             UserDefaults.standard.set(true,forKey:"winterDesk.hasLaunched");showPanel()
@@ -164,28 +174,68 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         save()
         layers.values.forEach {$0.shutdown()}
     }
-    private func id(for screen:NSScreen)->String {
-        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.stringValue ?? screen.localizedName
+    private func displayCandidate(_ screen:NSScreen,index:Int)->DisplayIdentityCandidate {
+        let number=screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+        let uuid=number.flatMap { CGDisplayCreateUUIDFromDisplayID($0.uint32Value)?.takeRetainedValue() }
+        let stable=uuid.map { CFUUIDCreateString(nil,$0) as String }
+        return DisplayIdentityCandidate(uuid:stable,legacyID:number?.stringValue,
+            fallback:"\(screen.localizedName):\(index):\(screen.frame)")
     }
     private func rebuildDisplays() {
-        setMode(.atmosphere)
-        layers.values.forEach {$0.shutdown()};layers=[:]
-        let all=NSScreen.screens
-        displays=all.map {DisplayChoice(id:id(for:$0),name:$0.localizedName)}
-        if !displays.contains(where:{$0.id==activeDisplayID}) {activeDisplayID=displays.first?.id ?? ""}
-        for screen in all {
-            let key=id(for:screen)
-            let layer=DesktopLayer(screen:screen)
+        // End interaction before changing any window geometry, and dismiss stale floating windows.
+        stopInteraction()
+        stopGreetings()
+        let drawable=NSScreen.screens.filter { $0.frame.width>0 && $0.frame.height>0 && $0.visibleFrame.width>0 && $0.visibleFrame.height>0 }
+        let numbers=Set(drawable.compactMap { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value })
+        let screens=drawable.filter { screen in
+            guard let number=(screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value else {return true}
+            let mirrorSource=CGDisplayMirrorsDisplay(number)
+            // AppKit sometimes exposes only the drawable member. Never remove the sole drawable.
+            return mirrorSource == kCGNullDirectDisplay || !numbers.contains(mirrorSource)
+        }
+        let candidates=screens.enumerated().map { displayCandidate($0.element,index:$0.offset) }
+        let keys=DisplayRouting.keys(candidates)
+        // Migrate all attached screens even if only one is currently enabled.
+        for (i,key) in keys.enumerated() {
+            settings.prepareDisplay(key:key,legacyID:candidates[i].legacyID)
+        }
+        let enabled=DisplayRouting.enabledKeys(keys,scope:settings.effectiveDisplayScope)
+        let keep=Set(enabled)
+        // Preserve unchanged layers rather than restarting all animation on another screen's change.
+        for key in Array(layers.keys) {
+            guard keep.contains(key),let i=keys.firstIndex(of:key),layers[key]?.matches(screens[i]) == true else {
+                layers.removeValue(forKey:key)?.shutdown()
+                continue
+            }
+        }
+        for key in enabled {
+            guard layers[key] == nil,let i=keys.firstIndex(of:key) else {continue}
+            let layer=DesktopLayer(screen:screens[i])
             layer.scene.onChange={ [weak self] composition in
-                guard let self else {return}
+                guard let self, self.layers[key] != nil else {return}
                 self.settings.displays[key]=composition
                 self.save()
             }
             layer.scene.onEscape={ [weak self] in self?.stopInteraction() }
             layers[key]=layer
-            if settings.displays[key] == nil {settings.displays[key] = .festive()}
+        }
+        let names=Dictionary(grouping:screens.map{$0.localizedName},by:{$0})
+        displays=enabled.compactMap { key in
+            guard let i=keys.firstIndex(of:key) else {return nil}
+            let name=screens[i].localizedName + ((names[screens[i].localizedName]?.count ?? 0)>1 ? " \(i+1)" : "") + (i==0 ? " (Main)" : "")
+            return DisplayChoice(id:key,name:name)
+        }
+        activeDisplayID=DisplayRouting.selectedKey(enabled,preferred:settings.preferredDisplayID) ?? ""
+        if let panel,let primary=screens.first,!screens.contains(where:{$0.visibleFrame.contains(panel.frame)}) {
+            let frame=primary.visibleFrame
+            panel.setFrameOrigin(NSPoint(x:frame.midX-panel.frame.width/2,y:frame.midY-panel.frame.height/2))
         }
         save();applyAll()
+    }
+    func setDisplayScope(_ scope:DisplayScope) {
+        guard scope != settings.effectiveDisplayScope else {return}
+        settings.displayScope=scope
+        rebuildDisplays()
     }
     private func save() {
         if let data=try? JSONEncoder().encode(settings) {UserDefaults.standard.set(data,forKey:"winterDesk.settings.v1")}
@@ -211,7 +261,7 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         greetingWindow?.orderOut(nil);greetingWindow?.close();greetingWindow=nil
     }
     private func updateGreetingSchedule() {
-        guard settings.decorationsVisible && settings.festiveGreeting == true else {stopGreetings();return}
+        guard settings.decorationsVisible && settings.festiveGreeting == true && !layers.isEmpty else {stopGreetings();return}
         guard greetingTimer==nil && greetingWindow==nil else {return}
         let timer=Timer(timeInterval:Double.random(in:240...540),target:self,
                         selector:#selector(scheduledGreeting(_:)),userInfo:nil,repeats:false)
@@ -224,11 +274,12 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
     @objc private func scheduledGreeting(_ timer:Timer) {showGreeting()}
     private func showGreeting() {
         greetingTimer?.invalidate();greetingTimer=nil
-        guard settings.decorationsVisible, let screen=NSScreen.screens.first(where:{id(for:$0)==activeDisplayID}) ?? NSScreen.main else {return}
+        guard settings.decorationsVisible, let layer=layers[activeDisplayID] else {return}
         greetingWindow?.orderOut(nil);greetingWindow?.close()
-        let b=screen.visibleFrame,w=min(520,b.width-30),h:CGFloat=116
-        guard w>80 else {return}
-        let rect=NSRect(x:b.midX-w/2,y:b.minY+b.height*0.68-h/2,width:w,height:h)
+        let b=layer.visibleBounds,w=min(520,b.width-30),h=min(CGFloat(116),b.height-16)
+        guard w>80,h>50 else {updateGreetingSchedule();return}
+        let y=min(b.maxY-h-8,max(b.minY+8,b.minY+b.height*0.68-h/2))
+        let rect=NSRect(x:b.midX-w/2,y:y,width:w,height:h)
         let window=DesktopWindow(contentRect:rect,styleMask:.borderless,backing:.buffered,defer:false)
         window.level = .floating;window.isOpaque=false;window.backgroundColor = .clear
         window.hasShadow=false;window.ignoresMouseEvents=true;window.isReleasedWhenClosed=false
@@ -245,7 +296,7 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
              .frame(maxWidth:.infinity,maxHeight:.infinity)
              .background(Color.black.opacity(0.82),in:RoundedRectangle(cornerRadius:24))
         )
-        greetingWindow=window;window.orderFrontRegardless()
+        greetingWindow=window;window.setFrame(rect,display:false);window.orderFrontRegardless()
         let timer=Timer(timeInterval:3.5,target:self,selector:#selector(hideGreeting(_:)),userInfo:nil,repeats:false)
         RunLoop.main.add(timer,forMode:.common);greetingHideTimer=timer
     }
@@ -256,6 +307,7 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
     }
     func setMode(_ next:DeskMode) {
         guard settings.decorationsVisible || next == .atmosphere else {return}
+        interactionGeneration += 1
         interactionActive=false
         mode=next
         updateStatusIcon()
@@ -273,6 +325,8 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
               let layer=layers[activeDisplayID] else {return}
         notice=nil
         NSApp.activate(ignoringOtherApps:true)
+        interactionGeneration += 1
+        let generation=interactionGeneration
         interactionActive=true
         updateStatusIcon();applyAll()
         layer.overlay.makeKeyAndOrderFront(nil)
@@ -285,7 +339,7 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         }
         // Never keep desktop input captured if macOS refuses to focus our desktop window.
         DispatchQueue.main.asyncAfter(deadline:.now()+0.35) { [weak self, weak layer] in
-            guard let self, self.interactionActive, self.panel?.isKeyWindow != true else {return}
+            guard let self, self.interactionActive, self.interactionGeneration==generation, self.panel?.isKeyWindow != true else {return}
             guard layer?.overlay.isKeyWindow == true, NSApp.isActive else {
                 self.stopInteraction();self.notice="Desktop focus was unavailable. Try again."
                 self.showPanel();return
@@ -294,6 +348,7 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
     }
     func stopInteraction() {
         guard interactionActive else {return}
+        interactionGeneration += 1
         interactionActive=false
         layers.values.forEach {layer in
             layer.scene.cancelPending()
@@ -303,8 +358,12 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         updateStatusIcon();applyAll()
     }
     func selectDisplay(_ id:String) {
+        guard layers[id] != nil,id != activeDisplayID else {return}
         stopInteraction()
+        stopGreetings()
         activeDisplayID=id
+        settings.preferredDisplayID=id
+        save();updateGreetingSchedule()
     }
     func setTool(_ next:DeskTool) {
         tool=next;applyAll()
@@ -312,7 +371,7 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
     func setColor(_ next:OrnamentColor) {color=next;applyAll()}
     func setSetting<T>(_ path:WritableKeyPath<WinterSettings,T>,_ value:T) {
         settings[keyPath:path]=value
-        if !settings.decorationsVisible {interactionActive=false;mode = .atmosphere;updateStatusIcon()}
+        if !settings.decorationsVisible {interactionGeneration += 1;interactionActive=false;mode = .atmosphere;updateStatusIcon()}
         save();applyAll()
     }
     func setLightingMode(_ value:LightMode) {
@@ -425,6 +484,10 @@ struct WinterDeskPanel: View {
             Text("The desktop works normally. All decorations let clicks pass through.")
                 .font(.callout).foregroundStyle(.secondary)
             Text("Atmosphere").font(.headline)
+            Picker("Show on",selection:Binding(get:{controller.settings.effectiveDisplayScope},set:{controller.setDisplayScope($0)})) {
+                ForEach(DisplayScope.allCases) {Text($0.rawValue).tag($0)}
+            }.pickerStyle(.segmented)
+            Text("Each display keeps its own composition.").font(.caption).foregroundStyle(.secondary)
             Toggle("Falling snow",isOn:Binding(get:{controller.settings.snowfall},set:{controller.setSetting(\.snowfall,$0)}))
             HStack {Text("Snow intensity");Slider(value:Binding(get:{controller.settings.snowfallDensity},set:{controller.setSetting(\.snowfallDensity,$0)}),in:0...1)}
                 .disabled(!controller.settings.snowfall || controller.settings.reducedMotion)
@@ -530,7 +593,7 @@ struct WinterDeskPanel: View {
                     Spacer()
                     Button(controller.interactionActive ? "Return to desktop" : "Start on desktop",action:controller.beginInteraction)
                         .buttonStyle(.borderedProminent)
-                        .disabled(controller.tool == .gift && !controller.settings.presentsVisible)
+                        .disabled(controller.displays.isEmpty || (controller.tool == .gift && !controller.settings.presentsVisible))
                 }
             }
             Divider()

@@ -216,6 +216,39 @@ enum LightMode: String, CaseIterable, Identifiable {
     case off = "Off", steady = "Steady", twinkle = "Twinkle"
     var id: String { rawValue }
 }
+enum DisplayScope: String, Codable, CaseIterable, Identifiable {
+    case primary = "Main display", all = "All displays"
+    var id: String { rawValue }
+}
+struct DisplayIdentityCandidate {
+    let uuid: String?
+    let legacyID: String?
+    let fallback: String
+}
+enum DisplayRouting {
+    static func keys(_ candidates: [DisplayIdentityCandidate]) -> [String] {
+        let counts=Dictionary(grouping:candidates.compactMap{$0.uuid},by:{$0})
+        var seen=Set<String>()
+        return candidates.enumerated().map { index,candidate in
+            var key:String
+            if let uuid=candidate.uuid,counts[uuid]?.count == 1 {key="uuid:"+uuid}
+            else {key="runtime:"+(candidate.legacyID ?? candidate.fallback)}
+            if !seen.insert(key).inserted {
+                key += ":slot:"+String(index)
+                seen.insert(key)
+            }
+            return key
+        }
+    }
+    // The first NSScreen is the OS-defined primary display, not the focused window.
+    static func enabledKeys(_ ordered:[String],scope:DisplayScope) -> [String] {
+        scope == .primary ? Array(ordered.prefix(1)) : ordered
+    }
+    static func selectedKey(_ enabled:[String],preferred:String?) -> String? {
+        if let preferred,enabled.contains(preferred) {return preferred}
+        return enabled.first
+    }
+}
 struct WinterSettings: Codable {
     var snowfall = true
     var lights = true
@@ -231,6 +264,22 @@ struct WinterSettings: Codable {
     var snowfallDensity: Double = 0.65
     var reducedMotion = false
     var displays: [String: DeskComposition] = [:]
+    var displayScope: DisplayScope? = .primary
+    var preferredDisplayID: String? = nil
+    var displayLegacyOwners: [String:String]? = nil
+    var effectiveDisplayScope: DisplayScope { displayScope ?? .all }
+    // Keep old storage records; migrate a legacy ID to only one new identity.
+    mutating func prepareDisplay(key:String,legacyID:String?) {
+        if let legacyID, legacyID != key {
+            var owners=displayLegacyOwners ?? [:]
+            if owners[legacyID] == nil {
+                if displays[key] == nil,let old=displays[legacyID] {displays[key]=old}
+                owners[legacyID]=key
+                displayLegacyOwners=owners
+            }
+        }
+        if displays[key] == nil {displays[key] = .festive()}
+    }
     static func load(from data: Data?) -> Self {
         guard let data, var value = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
         value.snowfallDensity = min(1,max(0,value.snowfallDensity))

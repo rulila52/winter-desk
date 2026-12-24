@@ -62,7 +62,8 @@ final class WinterScene: SKScene {
     }
     private func layoutTree() {
         let fit=min(1.0,size.height*0.68/WinterArt.treeHeight,size.width*0.7/WinterArt.treeWidth)
-        let scale=max(0.20,fit*CGFloat(composition.scale))
+        let maxFit=max(0.01,min((size.width-16)/WinterArt.treeWidth,(size.height-32)/WinterArt.treeHeight))
+        let scale=max(0.01,min(maxFit,fit*CGFloat(composition.scale)))
         treeNode.setScale(scale)
         let w=WinterArt.treeWidth*scale,h=WinterArt.treeHeight*scale
         let x=min(max(w/2,CGFloat(composition.tree.x)*size.width),max(w/2,size.width-w/2))

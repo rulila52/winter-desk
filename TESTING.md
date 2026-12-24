@@ -1,4 +1,4 @@
-# macOS acceptance (0.2.0)
+# macOS acceptance (0.2.1)
 
 - [ ] `bash test.sh`: Swift model tests pass on Mac.
 - [ ] `bash build.sh --no-launch`: compile/sign and `open build/WinterDesk.app`; snowflake menu and control panel.
@@ -9,7 +9,7 @@
 - [ ] Optional backdrop: Finder icons remain visible; switching off and quit restore original wallpaper perfectly (because wallpaper is never changed).
 - [ ] Toggle main switch, reduce motion, snow intensity; confirm no more unnecessary animation when off.
 - [ ] Restart: positions, ornaments, snowmen and each display's composition persist; startup always click-through.
-- [ ] Retina, notch, Spaces, fullscreen, Mission Control, Stage Manager, multiple displays, disconnect/reconnect. Reopen from Applications even if menu icon hidden.
+- [ ] Retina, notch, Spaces, fullscreen, Mission Control, Stage Manager, displays left/right/above with different DPI, portrait, mirroring, main/all scope, change primary monitor, disconnect/reconnect selected monitor while editing, reconnect after restart, duplicate display models. Ensure no stranded overlays, no lost preferences, no accidental capture on other screen, deer and greetings obey selected scope. Reopen from Applications even if menu icon hidden.
 - [ ] `bash install.sh`: install/update preserving user data, no permissions reset. `bash update.sh`: refuses tracked modifications and only fast-forwards. Quit removes overlays.
 - [ ] Activity Monitor CPU/GPU/memory on Mac; long idle and sleep/wake.
 

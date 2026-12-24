@@ -50,6 +50,39 @@ import Foundation
         precondition(WinterSettings.load(from:Data("broken".utf8)).displays.isEmpty)
         for _ in 0..<200 {scene.addOrnament(at:DeskPoint(x:0.5,y:0.5),color:.gold,star:false)}
         precondition(scene.ornaments.count==120)
-        print("PASS: branch geometry, star, strokes, random styles, lights, preset, placement, erase, validation, snowman, bounded saves, independent displays, corrupt save")
+        // Independent monitor scenes and stable IDs across a runtime ID change.
+        let first=DisplayIdentityCandidate(uuid:"A",legacyID:"7",fallback:"first")
+        let second=DisplayIdentityCandidate(uuid:"B",legacyID:"8",fallback:"second")
+        let reconnected=DisplayIdentityCandidate(uuid:"B",legacyID:"99",fallback:"second")
+        let keys=DisplayRouting.keys([first,second])
+        precondition(keys==["uuid:A","uuid:B"])
+        precondition(DisplayRouting.keys([reconnected,first])==["uuid:B","uuid:A"])
+        precondition(DisplayRouting.enabledKeys(keys,scope:.primary)==["uuid:A"])
+        precondition(DisplayRouting.enabledKeys(keys,scope:.all)==keys)
+        precondition(DisplayRouting.enabledKeys([],scope:.all).isEmpty)
+        precondition(DisplayRouting.selectedKey(keys,preferred:"uuid:B")=="uuid:B")
+        precondition(DisplayRouting.selectedKey(["uuid:A"],preferred:"uuid:B")=="uuid:A")
+        precondition(DisplayRouting.selectedKey([],preferred:"uuid:B")==nil)
+        let duplicate=DisplayRouting.keys([first,DisplayIdentityCandidate(uuid:"A",legacyID:"8",fallback:"second")])
+        precondition(Set(duplicate).count==2 && duplicate.allSatisfy{$0.hasPrefix("runtime:")})
+        var monitors=WinterSettings()
+        var old=DeskComposition.festive();old.scale=1.3
+        monitors.displays["7"]=old
+        monitors.prepareDisplay(key:"uuid:A",legacyID:"7")
+        precondition(monitors.displays["uuid:A"]==old && monitors.displays["7"]==old)
+        monitors.prepareDisplay(key:"uuid:B",legacyID:"7")
+        precondition(monitors.displays["uuid:B"]?.scale==1.0) // reused number must not claim old composition
+        monitors.prepareDisplay(key:"uuid:A",legacyID:"99")
+        precondition(monitors.displays["uuid:A"]==old)
+        monitors.preferredDisplayID="uuid:B";monitors.displayScope = .all
+        let monitorRoundtrip=WinterSettings.load(from:try JSONEncoder().encode(monitors))
+        precondition(monitorRoundtrip.preferredDisplayID=="uuid:B" && monitorRoundtrip.effectiveDisplayScope == .all)
+        precondition(monitorRoundtrip.displays["uuid:A"]==old)
+        var legacyJSON=try JSONSerialization.jsonObject(with:JSONEncoder().encode(monitors)) as! [String:Any]
+        for field in ["displayScope","preferredDisplayID","displayLegacyOwners"] {legacyJSON.removeValue(forKey:field)}
+        let migrated=WinterSettings.load(from:try JSONSerialization.data(withJSONObject:legacyJSON))
+        precondition(migrated.effectiveDisplayScope == .all && migrated.displays["7"]==old)
+        precondition(WinterSettings().effectiveDisplayScope == .primary)
+        print("PASS: display routing and migration, branch geometry, star, strokes, random styles, lights, preset, placement, erase, validation, snowman, bounded saves, independent displays, corrupt save")
     }
 }

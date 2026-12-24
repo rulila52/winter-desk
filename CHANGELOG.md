@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 - 25.12.2026
+
+- Added main/all display scope and stable display identities, preserving previous compositions and the preferred active display across reconnects.
+- Reconcile monitor windows when arrangement, scale or availability changes; mirrored screens share one logical scene. End interaction safely before topology changes.
+- Keep floating effects on the selected/enabled displays and constrain the tree to small/portrait display bounds. Expanded display-routing and migration tests.
+
 ## 0.2.0 - 25.12.2026
 
 - Separated Atmosphere, Decorate and Play controls. Start on desktop hides the panel and focuses the selected display; Escape, finishing or switching apps restores normal input.

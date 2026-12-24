@@ -22,7 +22,7 @@ This builds the current source, verifies its ad-hoc signature, replaces only the
 - Toggle the main switch to hide everything, or Quit. Original wallpaper and real files remain unchanged.
 ## State and limits
 
-Per-display decorations use normalized coordinates and local UserDefaults JSON. The app always starts in Atmosphere mode. Only its explicit interactive modes receive clicks within its own desktop windows; ordinary application windows remain above them. Snow and animation are bounded and set to 30 FPS; reduce motion disables falling flakes and twinkle. The optional backdrop is a separate lower-level window, not a wallpaper replacement.
+Show on chooses Main display or All displays. Fresh installs default to Main; prior saves retain All. Display UUIDs preserve independent compositions and the preferred display across reconnects; missing displays fall back to primary, mirroring uses one logical scene. No interaction resumes automatically. Per-display decorations use normalized coordinates and local UserDefaults JSON. The app always starts in Atmosphere mode. Only its explicit interactive modes receive clicks within its own desktop windows; ordinary application windows remain above them. Snow and animation are bounded and set to 30 FPS; reduce motion disables falling flakes and twinkle. The optional backdrop is a separate lower-level window, not a wallpaper replacement.
 
 This is an initial implementation, with a vector winter style rather than the photoreal concept. Exact desktop layering, Spaces, Stage Manager and multi-display behavior must be checked on macOS. No live macOS run has been performed from Windows.
 
