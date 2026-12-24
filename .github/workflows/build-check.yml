@@ -1,0 +1,25 @@
+name: macOS build check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26-intel, macos-26]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and run model tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun --sdk macosx --show-sdk-version
+          for script in *.sh; do bash -n "$script"; done
+          ./build.sh --no-launch
+          codesign --verify --strict build/WinterDesk.app
