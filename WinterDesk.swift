@@ -137,6 +137,7 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
     @Published private var undoCompositions:[String:DeskComposition]=[:]
     private var statusItem:NSStatusItem!
     private var panel:NSPanel?
+    private var panelLaunchScreen:NSScreen?
     private var localMonitor:Any?
     private var observer:NSObjectProtocol?
     private var greetingTimer:Timer?
@@ -165,11 +166,11 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         if defaults.data(forKey:"winterDesk.preDisplayUUIDBackup")==nil,let previous=defaults.data(forKey:"winterDesk.settings.v1") {defaults.set(previous,forKey:"winterDesk.preDisplayUUIDBackup")}
         rebuildDisplays()
         if !UserDefaults.standard.bool(forKey:"winterDesk.hasLaunched") {
-            UserDefaults.standard.set(true,forKey:"winterDesk.hasLaunched");showPanel()
+            UserDefaults.standard.set(true,forKey:"winterDesk.hasLaunched");showPanelFromPointer()
         }
     }
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool {
-        statusItem.isVisible=true;showPanel();return true
+        statusItem.isVisible=true;showPanelFromPointer();return true
     }
     func applicationDidResignActive(_ notification:Notification) {
         // A different app gaining focus must never leave the desktop input captured.
@@ -460,8 +461,16 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
                                  y:max(bounds.minY,min(frame.minY,bounds.maxY-frame.height))))
     }
     @objc func togglePanel() {
-        if panel?.isVisible == true {panel?.orderOut(nil);stopInteraction()}
-        else {showPanel()}
+        if let panel,panel.isVisible,panel.screen?.frame.contains(NSEvent.mouseLocation) == true {panel.orderOut(nil);stopInteraction()}
+        else {showPanelFromPointer()}
+    }
+    private func showPanelFromPointer() {
+        let point=NSEvent.mouseLocation
+        let screen=NSScreen.screens.first(where: {$0.frame.contains(point)}) ?? NSScreen.main
+        panelLaunchScreen=screen
+        // Select the corresponding enabled scene; never silently change scope.
+        if let screen,let key=layers.first(where: {$0.value.matches(screen)})?.key {selectDisplay(key)}
+        showPanel()
     }
     @objc func showPanel() {stopInteraction(returnToPanel:true)}
     private func presentPanel() {
@@ -472,9 +481,15 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
             p.contentViewController=NSHostingController(rootView:WinterDeskPanel(controller:self))
             p.center();panel=p
         }
-        if let p=panel,let screen=p.screen ?? NSScreen.main {
+        if let p=panel,let screen=panelLaunchScreen ?? p.screen ?? NSScreen.main {
             fitPanel(p,to:screen.visibleFrame)
+            if panelLaunchScreen != nil {
+                let bounds=screen.visibleFrame, frame=p.frame
+                p.setFrameOrigin(NSPoint(x:bounds.midX-frame.width/2,y:bounds.midY-frame.height/2))
+                fitPanel(p,to:bounds)
+            }
         }
+        panelLaunchScreen=nil
         NSApp.activate(ignoringOtherApps:true)
         panel?.makeKeyAndOrderFront(nil)
     }

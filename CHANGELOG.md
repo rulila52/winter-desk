@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Open the panel on the display where the menu-bar icon was clicked or the app was reopened; choose the corresponding enabled scene without silently changing display scope. Returning from interaction retains the selected scene.
+
 ## 0.3.2 - 25.12.2026
 
 - Raise the optional winter backdrop below the decorations while actively editing or playing, with translucent styling matching Windows. Restore the normal desktop layer on exit; other displays stay passive.

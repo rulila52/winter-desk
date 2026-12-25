@@ -25,3 +25,7 @@ Windows-side checks: scripts/plist/ICNS and source structure only; native build 
 - PASS: Bash syntax for all five scripts (build, install, update, release, test).
 - PASS: plist XML, ICNS container and PNG image sizes 128/256/512/1024; icon generator JS syntax.
 - NOT RUN: Swift build and model tests (no Swift/macOS toolchain on Windows), codesign and interactive acceptance.
+
+## Unreleased monitor selection acceptance
+
+Use two displays including different scale and negative origins. Open menu-bar icon on each: panel fits that screen and selects its enabled scene. Main-only mode must not enable a new scene automatically. Close/reopen, return from play by Escape, and disconnect a display. Native Mac build and physical validation pending.
