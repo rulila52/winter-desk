@@ -334,7 +334,6 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         if layer.overlay.makeFirstResponder(layer.view) {
             panel?.orderOut(nil)
         } else {
-            stopInteraction()
             notice="Could not focus the desktop. Please try again."
             showPanel()
         }
@@ -342,22 +341,32 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         DispatchQueue.main.asyncAfter(deadline:.now()+0.35) { [weak self, weak layer] in
             guard let self, self.interactionActive, self.interactionGeneration==generation else {return}
             guard layer?.overlay.isKeyWindow == true, NSApp.isActive else {
-                self.stopInteraction();self.notice="Desktop focus was unavailable. Try again."
+                self.notice="Desktop focus was unavailable. Try again."
                 self.showPanel();return
             }
         }
     }
-    func finishInteraction() {stopInteraction();showPanel()}
-    func stopInteraction() {
-        guard interactionActive else {return}
+    func finishInteraction() {showPanel()}
+    func stopInteraction(returnToPanel:Bool=false) {
+        guard interactionActive else {
+            if returnToPanel {presentPanel()}
+            return
+        }
         interactionGeneration += 1
         interactionActive=false
         layers.values.forEach {layer in
             layer.scene.cancelPending()
             layer.overlay.ignoresMouseEvents=true;layer.overlay.interactive=false
+        }
+        updateStatusIcon()
+        // Explicit exits hand keyboard focus to the panel without hiding the scene.
+        // If focus cannot transfer (or the app deactivated), preserve the old
+        // order-out fallback for any overlay that is still the key window.
+        if returnToPanel {presentPanel()}
+        layers.values.forEach {layer in
             if layer.overlay.isKeyWindow {layer.overlay.orderOut(nil)}
         }
-        updateStatusIcon();applyAll()
+        applyAll()
     }
     func selectDisplay(_ id:String) {
         guard layers[id] != nil,id != activeDisplayID else {return}
@@ -440,8 +449,8 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         if panel?.isVisible == true {panel?.orderOut(nil);stopInteraction()}
         else {showPanel()}
     }
-    @objc func showPanel() {
-        stopInteraction()
+    @objc func showPanel() {stopInteraction(returnToPanel:true)}
+    private func presentPanel() {
         openAtLogin=SMAppService.mainApp.status == .enabled
         if panel == nil {
             let p=NSPanel(contentRect:NSRect(x:0,y:0,width:400,height:540),styleMask:[.titled,.closable,.utilityWindow],backing:.buffered,defer:false)

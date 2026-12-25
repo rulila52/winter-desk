@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 - 25.12.2026
+
+- Reduce flicker when leaving desktop editing or play by transferring focus to the control panel without hiding the desktop scene; retain a safe fallback if the focus transfer fails.
+
 ## 0.3.0 - 25.12.2026
 
 - Added multicolor garlands, evenly spaced bulbs and stronger, softly phased twinkling; old decorations and reduced-motion behavior are preserved.

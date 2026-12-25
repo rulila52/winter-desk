@@ -1,10 +1,11 @@
-# macOS acceptance (0.3.0)
+# macOS acceptance (0.3.1)
 
 - [ ] `bash test.sh`: Swift model tests pass on Mac.
 - [ ] `bash build.sh --no-launch`: compile/sign and `open build/WinterDesk.app`; snowflake menu and control panel.
 - [ ] Atmosphere: open, select and drag Finder icons; use other apps and Dock normally. Overlay must remain under ordinary windows. No permissions prompted.
 - [ ] Decorate: Start on desktop hides panel, raises only selected scene to ordinary window level; first click works, bounds of branches reject empty space, one star snaps to top, draw strokes without floating pieces. Surprise/Undo, move/resize and reset; Esc restores desktop level and reopens the settings panel; panel close, app switch, display changes and master off restore clicks. Try previously selected tools after mode changes.
 - [ ] Play: snowballs melt, three clicks build snowman, presents release stars. Clear effects and exit.
+- [ ] Exit handoff (0.3.1): repeatedly enter/exit Decorate and Play via Escape and the menu bar snowflake/brush; the scene should remain visible while the panel takes keyboard focus. Test first mouse after exiting, an interrupted garland stroke, switching apps instead of opening the panel (no focus steal), display disconnection during interaction, and rapid re-entry. No panel or overlay should retain desktop input unexpectedly.
 - [ ] Reindeer: optional desktop animation and click-through Above windows; verify typing and scrolling through it, deer stays in front of presents and reduced motion freezes walking facing display center, off/quit removes window. Preview greeting: transparent corners, no backdrop/banner, readable festive bulbs on light and dark wallpapers; verify 3.5s, random 4–9 minute intervals, no focus steal or click interception, disabled after master off/quit.
 - [ ] Draw both monochrome and multicolor Lights garlands, check even spacing, alternating colors, stronger smooth twinkle, steady/off and Reduce motion; save, restart, verify old monochrome compositions survive.
 - [ ] Settings: switch tools, palette, display and switches while scroll position stays stable; reopen with menu snowflake; test constrained screen heights.
