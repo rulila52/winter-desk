@@ -2,3 +2,5 @@ build/
 build-stage.*/
 WinterDesk-*.zip
 .DS_Store
+release-stage.*/
+release-assets/

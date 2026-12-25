@@ -12,21 +12,17 @@ plutil -lint "$BUNDLE/Contents/Info.plist"
 export CLANG_MODULE_CACHE_PATH="$PWD/build/.modulecache"
 bash ./test.sh
 ARCH=$(uname -m)
-xcrun swiftc -swift-version 5 -parse-as-library -target "$ARCH-apple-macosx13.0" \
+SDK=$(xcrun --sdk macosx --show-sdk-path)
+echo "Building with SDK $(xcrun --sdk macosx --show-sdk-version), deployment target macOS 13"
+xcrun --sdk macosx swiftc -sdk "$SDK" -swift-version 5 -parse-as-library -target "$ARCH-apple-macosx13.0" \
   WinterDeskModel.swift WinterArtwork.swift WinterScene.swift WinterDesk.swift -o "$BUNDLE/Contents/MacOS/WinterDesk"
 codesign --force --sign - "$BUNDLE"
 codesign --verify --strict "$BUNDLE"
-# Stop only our app, after successful compilation.
-pkill -TERM -f '/WinterDesk.app/Contents/MacOS/WinterDesk$' 2>/dev/null || true
-# macOS pgrep may truncate long process names; the exact executable path avoids that.
-for i in 1 2 3 4 5; do
-  pgrep -f '/WinterDesk.app/Contents/MacOS/WinterDesk$' >/dev/null || break
-  sleep 0.3
-done
-if pgrep -f '/WinterDesk.app/Contents/MacOS/WinterDesk$' >/dev/null; then
-  echo "Quit Winter Desk before replacing the bundle." >&2; exit 1
+# Building is separate from installation; never stop the installed app here.
+if pgrep -f '/build/WinterDesk\.app/Contents/MacOS/WinterDesk$' >/dev/null; then
+  echo "Quit the development build before replacing it." >&2; exit 1
 fi
 rm -rf "$APP"
 mv "$BUNDLE" "$APP"
 echo "Built $APP"
-if [ "${1:-}" != "--no-launch" ]; then open "$APP"; fi
+if [ "${1:-}" = "--launch" ]; then open "$APP"; fi

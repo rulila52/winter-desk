@@ -4,13 +4,21 @@ A tiny native macOS winter playground that decorates the **real desktop**, not t
 
 ## Install / update
 
-Requires macOS 13+ and Xcode Command Line Tools (`xcode-select --install` if needed). From the project folder:
+Requires macOS 13+.
+
+### Prebuilt release (no developer tools)
+
+Download the ZIP for your Mac from [GitHub Releases](https://github.com/rulila52/winter-desk/releases): arm64 for Apple Silicon, x86_64 for Intel. Extract it and run:
 
 ```bash
 bash install.sh
 ```
 
-This builds the current source, verifies its ad-hoc signature, replaces only the previous Winter Desk bundle in Applications (or ~/Applications on a non-admin account) and starts it. To try it without installing: `bash build.sh`. To update a Git checkout: `bash update.sh` (fast-forward only, refuses tracked local changes). For a source ZIP, extract the new source into a separate folder and run `bash install.sh` again; saved decorations are unaffected. For local ZIP packaging: `bash release.sh` after building.
+The archive contains WinterDesk.app, install.sh and uninstall.sh. The installer verifies the signature, replaces only the previous Winter Desk bundle in Applications (or ~/Applications), launches the app and preserves decorations. Run bash uninstall.sh to quit and remove the app; preferences remain. Disable Open at login before removing the app. No Accessibility or Screen Recording required. Bundles are ad-hoc signed, not notarized; macOS Gatekeeper may require explicit Open Anyway for this app.
+
+### Source checkout
+
+Requires Xcode Command Line Tools. Use bash install.sh to compile, install and start; bash build.sh compiles without launching; bash build.sh --launch runs the development build without installing; bash update.sh fast-forwards and installs (refuses tracked local changes). Releases use macOS SDK 26 or newer, preserving minimum macOS 13: check xcrun --sdk macosx --show-sdk-version and xcrun vtool -show-build build/WinterDesk.app/Contents/MacOS/WinterDesk. Run bash release.sh after building to create a local ZIP. GitHub Actions → Build macOS release → Run workflow builds both architectures; publish=false verifies packages without publishing; publish=true creates a new immutable tagged release after both pass.
 
 ## Play
 

@@ -7,5 +7,14 @@ codesign --verify --strict "$APP"
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist")
 ZIP="WinterDesk-$VERSION.zip"
 [ ! -e "$ZIP" ] || { echo "$ZIP exists; move it before packaging." >&2; exit 1; }
-ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
-echo "Created $ZIP (local, ad-hoc signed; not notarized)"
+STAGE=$(mktemp -d "$PWD/release-stage.XXXXXX")
+trap 'rm -rf "$STAGE"' EXIT
+PAYLOAD="$STAGE/payload"
+mkdir "$PAYLOAD"
+ditto "$APP" "$PAYLOAD/WinterDesk.app"
+codesign --verify --strict "$PAYLOAD/WinterDesk.app"
+cp install.sh uninstall.sh "$PAYLOAD/"
+chmod +x "$PAYLOAD/install.sh" "$PAYLOAD/uninstall.sh"
+ditto -c -k --sequesterRsrc "$PAYLOAD" "$STAGE/$ZIP"
+mv "$STAGE/$ZIP" "$ZIP"
+echo "Created $ZIP with the app, install.sh and uninstall.sh (local, ad-hoc signed; not notarized)"
