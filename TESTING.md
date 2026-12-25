@@ -1,4 +1,4 @@
-# macOS acceptance (0.3.1)
+# macOS acceptance (0.3.2)
 
 - [ ] `bash test.sh`: Swift model tests pass on Mac.
 - [ ] `bash build.sh --no-launch`: compile/sign and `open build/WinterDesk.app`; snowflake menu and control panel.
@@ -10,6 +10,7 @@
 - [ ] Draw both monochrome and multicolor Lights garlands, check even spacing, alternating colors, stronger smooth twinkle, steady/off and Reduce motion; save, restart, verify old monochrome compositions survive.
 - [ ] Settings: switch tools, palette, display and switches while scroll position stays stable; reopen with menu snowflake; test constrained screen heights.
 - [ ] Optional backdrop: Finder icons remain visible; switching off and quit restore original wallpaper perfectly (because wallpaper is never changed).
+- [ ] Backdrop handoff (0.3.2): enable optional backdrop, open an ordinary app on each display, start Decorate/Play on one selected display. Its backdrop is translucent above the ordinary app but behind the decorations; other displays and Atmosphere remain unchanged. Backdrop off must not raise a background. Esc, switching apps, closing and disconnecting a display immediately restore desktop layering and opacity; mouse input stays click-through outside interaction and menu bar/Dock remain usable. Repeat both modes and check the floating deer.
 - [ ] Toggle main switch, reduce motion, snow intensity; confirm no more unnecessary animation when off.
 - [ ] Restart: positions, ornaments, snowmen and each display's composition persist; startup always click-through.
 - [ ] Retina, notch, Spaces, fullscreen, Mission Control, Stage Manager, displays left/right/above with different DPI, portrait, mirroring, main/all scope, change primary monitor, disconnect/reconnect selected monitor while editing, reconnect after restart, duplicate display models. Ensure no stranded overlays, no lost preferences, no accidental capture on other screen, deer and greetings obey selected scope. Reopen from Applications even if menu icon hidden.

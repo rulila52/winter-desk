@@ -2,6 +2,23 @@ import Foundation
 import CoreGraphics
 @main struct ModelTests {
     static func main() throws {
+        // Every combination of mode, active interaction, display and backdrop visibility.
+        for mode in DeskMode.allCases {
+            for active in [false,true] {
+                for visible in [false,true] {
+                    for backdrop in [false,true] {
+                        for selected in [false,true] {
+                            let p=DesktopPresentation(interactionActive:active,mode:mode,decorationsVisible:visible,winterBackdrop:backdrop,activeDisplay:selected)
+                            let editing=active && visible && selected && mode != .atmosphere
+                            precondition(p.editing==editing)
+                            precondition(p.backdropVisible==(visible && backdrop))
+                            precondition(p.backdropRaised==(editing && backdrop))
+                            precondition(p.backdropOpacity==(editing && backdrop ? 0.76 : 1))
+                        }
+                    }
+                }
+            }
+        }
         var scene = DeskComposition.festive()
         precondition(scene.ornaments.count==6 && scene.garlands.count==3)
         let count=scene.ornaments.count

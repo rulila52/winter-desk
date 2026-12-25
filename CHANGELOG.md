@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2 - 25.12.2026
+
+- Raise the optional winter backdrop below the decorations while actively editing or playing, with translucent styling matching Windows. Restore the normal desktop layer on exit; other displays stay passive.
+
 ## 0.3.1 - 25.12.2026
 
 - Reduce flicker when leaving desktop editing or play by transferring focus to the control panel without hiding the desktop scene; retain a safe fallback if the focus transfer fails.

@@ -5,6 +5,19 @@ enum DeskMode: String, CaseIterable, Identifiable {
     case atmosphere = "Atmosphere", decorate = "Decorate", play = "Play"
     var id: String { rawValue }
 }
+/// The presentation is derived from transient interaction, never saved to disk.
+struct DesktopPresentation {
+    let editing: Bool
+    let backdropVisible: Bool
+    var backdropRaised: Bool { editing && backdropVisible }
+    var backdropOpacity: CGFloat { backdropRaised ? 0.76 : 1 }
+
+    init(interactionActive:Bool, mode:DeskMode, decorationsVisible:Bool, winterBackdrop:Bool, activeDisplay:Bool) {
+        editing = interactionActive && mode != .atmosphere && decorationsVisible && activeDisplay
+        backdropVisible = decorationsVisible && winterBackdrop
+    }
+}
+
 enum DeskTool: String, CaseIterable, Identifiable {
     case ornament = "Ornament", lights = "Lights", tinsel = "Tinsel", star = "Star"
     case moveTree = "Move tree", erase = "Erase", snowman = "Snowman", snowball = "Snowball", gift = "Gifts"

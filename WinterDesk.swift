@@ -79,7 +79,7 @@ final class DesktopLayer {
         backdrop.level=NSWindow.Level(rawValue:Int(CGWindowLevelForKey(.desktopWindow))+1)
         backdrop.contentView=WinterBackdrop(frame:NSRect(origin:.zero,size:screen.frame.size))
         backdrop.backgroundColor = .black
-        backdrop.ignoresMouseEvents=true
+        backdrop.hasShadow=false;backdrop.ignoresMouseEvents=true
         overlay=DesktopWindow(contentRect:bounds,styleMask:.borderless,backing:.buffered,defer:false)
         overlay.level=NSWindow.Level(rawValue:Int(CGWindowLevelForKey(.desktopIconWindow))+1)
         overlay.isOpaque=false;overlay.backgroundColor = .clear
@@ -250,10 +250,17 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
     }
     private func applyAll() {
         for (key,layer) in layers {
-            let editing=interactionActive && mode != .atmosphere && settings.decorationsVisible && key == activeDisplayID
+            let presentation=DesktopPresentation(interactionActive:interactionActive,mode:mode,decorationsVisible:settings.decorationsVisible,winterBackdrop:settings.winterBackdrop,activeDisplay:key == activeDisplayID)
+            let editing=presentation.editing
             layer.scene.configure(settings.displays[key] ?? .festive(),settings:settings,mode:editing ? mode : .atmosphere,tool:tool,color:color,multicolorLights:multicolorLights)
             layer.updateFloatingDeer(settings)
             // Only the explicit interaction rises to ordinary application level (not floating).
+            // Restore the backdrop's desktop level before making it opaque again.
+            // On other displays and when the backdrop is toggled off, never raise it.
+            if !presentation.backdropRaised {
+                layer.backdrop.level=NSWindow.Level(rawValue:Int(CGWindowLevelForKey(.desktopWindow))+1)
+                layer.backdrop.alphaValue=presentation.backdropOpacity
+            }
             // Passive desktop windows are returned below ordinary apps immediately.
             layer.overlay.level=editing ? .normal : NSWindow.Level(rawValue:Int(CGWindowLevelForKey(.desktopIconWindow))+1)
             layer.overlay.interactive=editing
@@ -261,8 +268,15 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
             if settings.decorationsVisible {
                 layer.view.isPaused=false;layer.overlay.orderFrontRegardless()
             } else {layer.view.isPaused=true;layer.overlay.orderOut(nil)}
-            if settings.winterBackdrop && settings.decorationsVisible {layer.backdrop.orderFrontRegardless()}
-            else {layer.backdrop.orderOut(nil)}
+            if presentation.backdropVisible {
+                if presentation.backdropRaised {
+                    // Both windows use the ordinary level. Explicit ordering keeps the
+                    // click-through backdrop just beneath the interactive decorations.
+                    layer.backdrop.alphaValue=presentation.backdropOpacity
+                    layer.backdrop.level = .normal
+                    layer.backdrop.order(.below,relativeTo:layer.overlay.windowNumber)
+                } else {layer.backdrop.orderFrontRegardless()}
+            } else {layer.backdrop.orderOut(nil)}
         }
         updateGreetingSchedule()
     }
