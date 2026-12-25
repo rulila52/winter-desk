@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 @main struct ModelTests {
     static func main() throws {
         var scene = DeskComposition.festive()
@@ -35,6 +36,42 @@ import Foundation
         var lights=WinterSettings();lights.lightAnimation=false
         precondition(lights.lightingMode == .steady)
         lights.lights=false;precondition(lights.lightingMode == .off)
+        // Multicolor is optional on disk: old saves are monochrome and old readers ignore it.
+        let legacyGarland=Garland(points:[a,b],color:.gold,tinsel:false)
+        var legacyData=try JSONSerialization.jsonObject(with:JSONEncoder().encode(legacyGarland)) as! [String:Any]
+        legacyData.removeValue(forKey:"multicolor")
+        let oldGarland=try JSONDecoder().decode(Garland.self,from:JSONSerialization.data(withJSONObject:legacyData))
+        precondition(!oldGarland.isMulticolor && oldGarland.color == .gold)
+        let multi=Garland(points:[a,b],color:.gold,tinsel:false,multicolor:true)
+        let multiRoundtrip=try JSONDecoder().decode(Garland.self,from:JSONEncoder().encode(multi))
+        precondition(multiRoundtrip==multi && multiRoundtrip.isMulticolor)
+        struct LegacyGarland:Codable { var id:UUID; var points:[DeskPoint]; var color:OrnamentColor; var tinsel:Bool }
+        let oldRead=try JSONDecoder().decode(LegacyGarland.self,from:JSONEncoder().encode(multi))
+        precondition(oldRead.id==multi.id && oldRead.points==multi.points && oldRead.color==multi.color && !oldRead.tinsel)
+        precondition((0..<7).map {GarlandLighting.color(multi,index:$0)} == [.ruby,.gold,.green,.ice,.pearl,.ruby,.gold])
+        precondition(GarlandLighting.color(oldGarland,index:0) == .gold)
+        precondition(!Garland(points:[a,b],color:.ice,tinsel:true,multicolor:true).isMulticolor)
+        let low=GarlandLighting.pulse(time:1.5*Double.pi/2.7,index:0,mode:.twinkle,reducedMotion:false)
+        let high=GarlandLighting.pulse(time:0.5*Double.pi/2.7,index:0,mode:.twinkle,reducedMotion:false)
+        precondition(abs(low-0.16)<0.00001 && abs(high-1)<0.00001)
+        precondition(GarlandLighting.pulse(time:0,index:0,mode:.twinkle,reducedMotion:false) != GarlandLighting.pulse(time:0,index:1,mode:.twinkle,reducedMotion:false))
+        precondition(GarlandLighting.pulse(time:5,index:4,mode:.twinkle,reducedMotion:true)==1)
+        precondition(GarlandLighting.pulse(time:5,index:4,mode:.steady,reducedMotion:false)==1)
+        precondition(GarlandLighting.pulse(time:5,index:4,mode:.off,reducedMotion:true)==0)
+        let lineStart=DeskPoint(x:0.25,y:0.5),lineMid=DeskPoint(x:0.5,y:0.5),lineEnd=DeskPoint(x:0.75,y:0.5)
+        let bulbs=GarlandLighting.bulbs(on:[lineStart,lineEnd]),splitBulbs=GarlandLighting.bulbs(on:[lineStart,lineMid,lineMid,lineEnd])
+        precondition(bulbs.count==10 && bulbs.count==splitBulbs.count)
+        precondition(zip(bulbs,splitBulbs).allSatisfy{$0.0.distance(to:$0.1)<0.000001})
+        precondition(abs(bulbs[1].distance(to:bulbs[0])*TreeGeometry.width-16)<0.00001)
+        precondition(ReindeerLayout.facesRight(position:100,center:900) && !ReindeerLayout.facesRight(position:1600,center:900))
+        precondition(ReindeerLayout.facesRight(position:-1800,center:-900) && !ReindeerLayout.facesRight(position:-100,center:-900))
+        for size in [CGSize(width:900,height:190),CGSize(width:420,height:120),CGSize(width:300,height:90)] {
+            let viewport=CGRect(origin:.zero,size:size)
+            let fit=GreetingLayout.fit(CGSize(width:750,height:95),in:viewport)!
+            precondition(viewport.insetBy(dx:11.99,dy:11.99).contains(fit))
+            precondition(abs(fit.midX-viewport.midX)<0.001 && abs(fit.midY-viewport.midY)<0.001)
+        }
+        precondition(GreetingLayout.fit(CGSize(width:750,height:95),in:CGRect(x:0,y:0,width:20,height:90))==nil)
         let at=DeskPoint(x:0.8,y:0.1)
         for _ in 1...3 {scene.addSnow(at:at)}
         precondition(scene.snowmen.count==1 && scene.snowmen[0].stage==3)
@@ -83,6 +120,6 @@ import Foundation
         let migrated=WinterSettings.load(from:try JSONSerialization.data(withJSONObject:legacyJSON))
         precondition(migrated.effectiveDisplayScope == .all && migrated.displays["7"]==old)
         precondition(WinterSettings().effectiveDisplayScope == .primary)
-        print("PASS: display routing and migration, branch geometry, star, strokes, random styles, lights, preset, placement, erase, validation, snowman, bounded saves, independent displays, corrupt save")
+        print("PASS: display routing and migration, branch geometry, star, strokes, random styles, legacy/multicolor garlands, pulse and spacing, deer facing, greeting layout, preset, placement, erase, validation, snowman, bounded saves, independent displays, corrupt save")
     }
 }

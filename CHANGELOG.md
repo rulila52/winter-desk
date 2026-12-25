@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 25.12.2026
+
+- Added multicolor garlands, evenly spaced bulbs and stronger, softly phased twinkling; old decorations and reduced-motion behavior are preserved.
+- Reindeer now walk above desktop decorations and face the center in reduced motion. Replaced the greeting banner with transparent festive lettering made of lights.
+- Improved Start on desktop and Escape, stabilized the panel layout and preserved tools when switching modes. Reduced repeated scene rebuilding and reused effect artwork.
+
 ## 0.2.1 - 25.12.2026
 
 - Added main/all display scope and stable display identities, preserving previous compositions and the preferred active display across reconnects.

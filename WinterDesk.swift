@@ -27,11 +27,12 @@ final class FloatingReindeer: NSObject {
     private var timer:Timer?
     private var last=Date()
     private var direction:CGFloat=1
+    private let actorScale:CGFloat
     let animated:Bool
     init(bounds:NSRect,animated:Bool) {
         self.bounds=bounds;self.animated=animated
-        let size=NSSize(width:min(146,bounds.width),height:118)
-        let rect=NSRect(x:bounds.minX,y:bounds.minY+8,width:size.width,height:size.height)
+        let size=NSSize(width:min(146,bounds.width),height:min(118,max(1,bounds.height-8)))
+        let rect=NSRect(x:animated ? bounds.minX : bounds.maxX-size.width,y:bounds.minY+8,width:size.width,height:size.height)
         window=DesktopWindow(contentRect:rect,styleMask:.borderless,backing:.buffered,defer:false)
         window.level = .floating;window.isOpaque=false;window.backgroundColor = .clear
         window.hasShadow=false;window.ignoresMouseEvents=true;window.isReleasedWhenClosed=false
@@ -39,7 +40,9 @@ final class FloatingReindeer: NSObject {
         window.hidesOnDeactivate=false
         view=SKView(frame:NSRect(origin:.zero,size:size));view.allowsTransparency=true;view.preferredFramesPerSecond=24
         let scene=SKScene(size:size);scene.backgroundColor = .clear
-        actor=WinterArt.reindeer(animated:animated);actor.setScale(0.85)
+        actorScale=max(0.01,min(0.85,size.width/155,(size.height-5)/125))
+        actor=WinterArt.reindeer(animated:animated);actor.setScale(actorScale)
+        if !animated && !ReindeerLayout.facesRight(position:Double(rect.midX),center:Double(bounds.midX)) {actor.xScale = -actorScale}
         actor.position=CGPoint(x:size.width/2,y:5);scene.addChild(actor)
         super.init()
         window.contentView=view;view.presentScene(scene);window.setFrame(rect,display:false);window.orderFrontRegardless()
@@ -52,8 +55,8 @@ final class FloatingReindeer: NSObject {
         let now=Date(),dt=min(0.1,now.timeIntervalSince(last));last=now
         let frame=window.frame,lo=bounds.minX,hi=max(lo,bounds.maxX-frame.width)
         var x=frame.minX+direction*CGFloat(dt)*42
-        if x>=hi {x=hi;direction = -1;actor.xScale = -0.85}
-        if x<=lo {x=lo;direction = 1;actor.xScale = 0.85}
+        if x>=hi {x=hi;direction = -1;actor.xScale = -actorScale}
+        if x<=lo {x=lo;direction = 1;actor.xScale = actorScale}
         window.setFrameOrigin(NSPoint(x:x,y:frame.minY))
     }
     func shutdown() {
@@ -119,7 +122,12 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
     @Published private(set) var mode:DeskMode = .atmosphere
     @Published private(set) var interactionActive = false
     @Published private(set) var tool:DeskTool = .ornament
-    @Published var color:OrnamentColor = .ruby
+    @Published private(set) var color:OrnamentColor = .ruby
+    @Published private(set) var multicolorLights = false
+    @Published private(set) var panelContentHeight:CGFloat=560
+    @Published private(set) var panelContentWidth:CGFloat=400
+    private var decorateTool:DeskTool = .ornament
+    private var playTool:DeskTool = .snowball
     @Published private(set) var displays:[DisplayChoice]=[]
     @Published private(set) var activeDisplayID=""
     @Published var openAtLogin=false
@@ -143,13 +151,13 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         statusItem.isVisible=true
         statusItem.button?.image=NSImage(systemSymbolName:"snowflake",accessibilityDescription:"Winter Desk")
         statusItem.button?.image?.isTemplate=true
-        statusItem.button?.target=self;statusItem.button?.action=#selector(showPanel)
+        statusItem.button?.target=self;statusItem.button?.action=#selector(togglePanel)
         statusItem.button?.toolTip="Winter Desk"
         observer=NotificationCenter.default.addObserver(forName:NSApplication.didChangeScreenParametersNotification,object:nil,queue:.main) { [weak self] _ in
             Task { @MainActor in self?.rebuildDisplays() }
         }
         localMonitor=NSEvent.addLocalMonitorForEvents(matching:.keyDown) { [weak self] event in
-            if event.keyCode==53,let self,self.interactionActive {self.stopInteraction();return nil}
+            if event.keyCode==53,let self,self.interactionActive {self.finishInteraction();return nil}
             return event
         }
         let defaults=UserDefaults.standard
@@ -216,7 +224,7 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
                 self.settings.displays[key]=composition
                 self.save()
             }
-            layer.scene.onEscape={ [weak self] in self?.stopInteraction() }
+            layer.scene.onEscape={ [weak self] in self?.finishInteraction() }
             layers[key]=layer
         }
         let names=Dictionary(grouping:screens.map{$0.localizedName},by:{$0})
@@ -226,9 +234,9 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
             return DisplayChoice(id:key,name:name)
         }
         activeDisplayID=DisplayRouting.selectedKey(enabled,preferred:settings.preferredDisplayID) ?? ""
-        if let panel,let primary=screens.first,!screens.contains(where:{$0.visibleFrame.contains(panel.frame)}) {
-            let frame=primary.visibleFrame
-            panel.setFrameOrigin(NSPoint(x:frame.midX-panel.frame.width/2,y:frame.midY-panel.frame.height/2))
+        if let panel,let primary=screens.first {
+            let screen=panel.screen.flatMap { current in screens.first(where:{$0 == current}) } ?? primary
+            fitPanel(panel,to:screen.visibleFrame)
         }
         save();applyAll()
     }
@@ -243,8 +251,11 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
     private func applyAll() {
         for (key,layer) in layers {
             let editing=interactionActive && mode != .atmosphere && settings.decorationsVisible && key == activeDisplayID
-            layer.scene.configure(settings.displays[key] ?? .festive(),settings:settings,mode:editing ? mode : .atmosphere,tool:tool,color:color)
+            layer.scene.configure(settings.displays[key] ?? .festive(),settings:settings,mode:editing ? mode : .atmosphere,tool:tool,color:color,multicolorLights:multicolorLights)
             layer.updateFloatingDeer(settings)
+            // Only the explicit interaction rises to ordinary application level (not floating).
+            // Passive desktop windows are returned below ordinary apps immediately.
+            layer.overlay.level=editing ? .normal : NSWindow.Level(rawValue:Int(CGWindowLevelForKey(.desktopIconWindow))+1)
             layer.overlay.interactive=editing
             layer.overlay.ignoresMouseEvents = !editing
             if settings.decorationsVisible {
@@ -276,26 +287,16 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         greetingTimer?.invalidate();greetingTimer=nil
         guard settings.decorationsVisible, let layer=layers[activeDisplayID] else {return}
         greetingWindow?.orderOut(nil);greetingWindow?.close()
-        let b=layer.visibleBounds,w=min(520,b.width-30),h=min(CGFloat(116),b.height-16)
+        let b=layer.visibleBounds,w=min(900,b.width-24),h=min(CGFloat(190),b.height-8)
         guard w>80,h>50 else {updateGreetingSchedule();return}
-        let y=min(b.maxY-h-8,max(b.minY+8,b.minY+b.height*0.68-h/2))
+        let y=b.midY-h/2
         let rect=NSRect(x:b.midX-w/2,y:y,width:w,height:h)
         let window=DesktopWindow(contentRect:rect,styleMask:.borderless,backing:.buffered,defer:false)
         window.level = .floating;window.isOpaque=false;window.backgroundColor = .clear
         window.hasShadow=false;window.ignoresMouseEvents=true;window.isReleasedWhenClosed=false
         window.collectionBehavior=[.canJoinAllSpaces,.stationary,.ignoresCycle]
         window.hidesOnDeactivate=false
-        let colors:[Color]=[.red,.yellow,.mint,.cyan,.pink]
-        window.contentView=NSHostingView(rootView:
-            VStack(spacing:4) {
-                Image(systemName:"sparkles").font(.title2).foregroundStyle(.yellow)
-                Text("Merry Christmas!").font(.system(size:36,weight:.heavy,design:.rounded))
-                    .foregroundStyle(LinearGradient(colors:colors.shuffled(),startPoint:.leading,endPoint:.trailing))
-                    .minimumScaleFactor(0.55).lineLimit(1)
-            }.padding(.horizontal,22).padding(.vertical,12)
-             .frame(maxWidth:.infinity,maxHeight:.infinity)
-             .background(Color.black.opacity(0.82),in:RoundedRectangle(cornerRadius:24))
-        )
+        window.contentView=GreetingView(frame:NSRect(origin:.zero,size:rect.size))
         greetingWindow=window;window.setFrame(rect,display:false);window.orderFrontRegardless()
         let timer=Timer(timeInterval:3.5,target:self,selector:#selector(hideGreeting(_:)),userInfo:nil,repeats:false)
         RunLoop.main.add(timer,forMode:.common);greetingHideTimer=timer
@@ -306,13 +307,13 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         updateGreetingSchedule()
     }
     func setMode(_ next:DeskMode) {
-        guard settings.decorationsVisible || next == .atmosphere else {return}
+        guard next != mode, settings.decorationsVisible || next == .atmosphere else {return}
         interactionGeneration += 1
         interactionActive=false
         mode=next
         updateStatusIcon()
-        if next == .decorate && (tool == .snowball || tool == .snowman || tool == .gift) {tool = .ornament}
-        if next == .play {tool = .snowball}
+        if next == .decorate {tool=decorateTool}
+        if next == .play {tool=playTool}
         layers.values.forEach {$0.scene.cancelPending()};applyAll()
     }
     private func updateStatusIcon() {
@@ -323,7 +324,7 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
     func beginInteraction() {
         guard mode != .atmosphere, settings.decorationsVisible,
               let layer=layers[activeDisplayID] else {return}
-        notice=nil
+        guard tool != .gift || settings.presentsVisible else {return};notice=nil
         NSApp.activate(ignoringOtherApps:true)
         interactionGeneration += 1
         let generation=interactionGeneration
@@ -339,13 +340,14 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         }
         // Never keep desktop input captured if macOS refuses to focus our desktop window.
         DispatchQueue.main.asyncAfter(deadline:.now()+0.35) { [weak self, weak layer] in
-            guard let self, self.interactionActive, self.interactionGeneration==generation, self.panel?.isKeyWindow != true else {return}
+            guard let self, self.interactionActive, self.interactionGeneration==generation else {return}
             guard layer?.overlay.isKeyWindow == true, NSApp.isActive else {
                 self.stopInteraction();self.notice="Desktop focus was unavailable. Try again."
                 self.showPanel();return
             }
         }
     }
+    func finishInteraction() {stopInteraction();showPanel()}
     func stopInteraction() {
         guard interactionActive else {return}
         interactionGeneration += 1
@@ -366,9 +368,14 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         save();updateGreetingSchedule()
     }
     func setTool(_ next:DeskTool) {
-        tool=next;applyAll()
+        guard next != tool else {return}
+        tool=next
+        if mode == .decorate {decorateTool=next}
+        if mode == .play {playTool=next}
+        applyAll()
     }
     func setColor(_ next:OrnamentColor) {color=next;applyAll()}
+    func setMulticolorLights(_ value:Bool) {multicolorLights=value;applyAll()}
     func setSetting<T>(_ path:WritableKeyPath<WinterSettings,T>,_ value:T) {
         settings[keyPath:path]=value
         if !settings.decorationsVisible {interactionGeneration += 1;interactionActive=false;mode = .atmosphere;updateStatusIcon()}
@@ -417,13 +424,33 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         } catch {notice=error.localizedDescription}
         openAtLogin=SMAppService.mainApp.status == .enabled
     }
+    private func fitPanel(_ p:NSPanel,to bounds:NSRect) {
+        let chrome=max(0,p.frame.height-p.contentRect(forFrameRect:p.frame).height)
+        let height=max(1,min(560,bounds.height-chrome-16))
+        let width=max(1,min(400,bounds.width-16))
+        panelContentHeight=height;panelContentWidth=width
+        if p.contentRect(forFrameRect:p.frame).size != NSSize(width:width,height:height) {
+            p.setContentSize(NSSize(width:width,height:height))
+        }
+        let frame=p.frame
+        p.setFrameOrigin(NSPoint(x:max(bounds.minX,min(frame.minX,bounds.maxX-frame.width)),
+                                 y:max(bounds.minY,min(frame.minY,bounds.maxY-frame.height))))
+    }
+    @objc func togglePanel() {
+        if panel?.isVisible == true {panel?.orderOut(nil);stopInteraction()}
+        else {showPanel()}
+    }
     @objc func showPanel() {
+        stopInteraction()
         openAtLogin=SMAppService.mainApp.status == .enabled
         if panel == nil {
             let p=NSPanel(contentRect:NSRect(x:0,y:0,width:400,height:540),styleMask:[.titled,.closable,.utilityWindow],backing:.buffered,defer:false)
             p.title="Winter Desk";p.isReleasedWhenClosed=false;p.hidesOnDeactivate=true;p.delegate=self
             p.contentViewController=NSHostingController(rootView:WinterDeskPanel(controller:self))
             p.center();panel=p
+        }
+        if let p=panel,let screen=p.screen ?? NSScreen.main {
+            fitPanel(p,to:screen.visibleFrame)
         }
         NSApp.activate(ignoringOtherApps:true)
         panel?.makeKeyAndOrderFront(nil)
@@ -507,16 +534,15 @@ struct WinterDeskPanel: View {
             Toggle("Reduce motion",isOn:Binding(get:{controller.settings.reducedMotion},set:{controller.setSetting(\.reducedMotion,$0)}))
         }
     }
-    @ViewBuilder private var displayPicker:some View {
-        if controller.displays.count>1 {
-            Picker("Display",selection:Binding(get:{controller.activeDisplayID},set:{controller.selectDisplay($0)})) {
-                ForEach(controller.displays) {Text($0.name).tag($0.id)}
-            }
-        }
+    private var displayPicker:some View {
+        Picker("Display",selection:Binding(get:{controller.activeDisplayID},set:{controller.selectDisplay($0)})) {
+            if controller.displays.isEmpty {Text("Unavailable").tag("")}
+            ForEach(controller.displays) {Text($0.name).tag($0.id)}
+        }.disabled(controller.displays.count<2 || !controller.settings.decorationsVisible)
     }
     private var decorationSettings:some View {
         VStack(alignment:.leading,spacing:12) {
-            if [.ornament,.star,.lights,.tinsel].contains(controller.tool) {
+            Group {
                 Text("Decoration colour").font(.subheadline.weight(.semibold))
                 HStack(spacing:12) {
                     ForEach(OrnamentColor.allCases) {color in
@@ -529,7 +555,11 @@ struct WinterDeskPanel: View {
                         .accessibilityAddTraits(controller.color==color ? .isSelected : [])
                     }
                 }
-            }
+            }.disabled(![.ornament,.star,.lights,.tinsel].contains(controller.tool) || (controller.tool == .lights && controller.multicolorLights))
+            Toggle("Multicolor lights",isOn:Binding(get:{controller.multicolorLights},set:{controller.setMulticolorLights($0)}))
+                .opacity(controller.tool == .lights ? 1 : 0)
+                .disabled(controller.tool != .lights)
+                .accessibilityHidden(controller.tool != .lights)
             Divider()
             Text("Tree").font(.headline)
             HStack {Text("Size");Slider(value:Binding(get:{controller.selectedScale},set:{controller.setScale($0)}),in:0.55...1.5)}
@@ -561,6 +591,7 @@ struct WinterDeskPanel: View {
             Picker("Mode",selection:Binding(get:{controller.mode},set:{controller.setMode($0)})) {
                 ForEach(DeskMode.allCases) {Text($0.rawValue).tag($0)}
             }.pickerStyle(.segmented).disabled(!controller.settings.decorationsVisible)
+            displayPicker
             ScrollView {
                 VStack(alignment:.leading,spacing:14) {
                     if controller.mode == .atmosphere {
@@ -569,24 +600,25 @@ struct WinterDeskPanel: View {
                         toolPicker
                         Text(hint).font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal:false,vertical:true)
-                            .frame(maxWidth:.infinity,alignment:.leading)
+                            .frame(maxWidth:.infinity,minHeight:44,alignment:.leading)
                         if controller.mode == .decorate {
                             decorationSettings
                         } else {
-                            if controller.tool == .gift && !controller.settings.presentsVisible {
-                                Text("Enable presents in Decorate first.").font(.caption).foregroundStyle(.secondary)
-                            }
+                            Text("Enable presents in Decorate first.").font(.caption).foregroundStyle(.secondary)
+                                .opacity(controller.tool == .gift && !controller.settings.presentsVisible ? 1 : 0)
+                                .accessibilityHidden(controller.tool != .gift || controller.settings.presentsVisible)
                             Button("Clear snowballs and effects",action:controller.clearEffects)
                         }
-                        displayPicker
+                        // Display selection stays above the scroll view.
                     }
                 }.padding(.trailing,10)
             }
-            .frame(maxHeight:455)
+            .frame(maxHeight:.infinity)
+            .disabled(!controller.settings.decorationsVisible)
             if controller.mode != .atmosphere {
                 HStack {
                     if controller.interactionActive {
-                        Button("Finish · Esc",action:controller.stopInteraction).buttonStyle(.bordered)
+                        Button("Finish · Esc",action:controller.finishInteraction).buttonStyle(.bordered)
                     } else {
                         Text("Esc exits desktop mode").font(.caption).foregroundStyle(.secondary)
                     }
@@ -597,7 +629,7 @@ struct WinterDeskPanel: View {
                 }
             }
             Divider()
-            if let notice=controller.notice {Text(notice).font(.caption).foregroundStyle(.secondary)}
+            Text(controller.notice ?? " ").font(.caption).foregroundStyle(.secondary).lineLimit(2).frame(minHeight:14).accessibilityHidden(controller.notice == nil)
             HStack {
                 Toggle("Open at login",isOn:Binding(get:{controller.openAtLogin},set:{_ in controller.toggleLogin()}))
                     .controlSize(.small)
@@ -606,7 +638,7 @@ struct WinterDeskPanel: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Quit",action:controller.quit)
             }
-        }.padding(16).frame(width:400).frame(minHeight:400)
+        }.padding(16).frame(width:controller.panelContentWidth,height:controller.panelContentHeight)
     }
 }
 

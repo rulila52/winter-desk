@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 enum DeskMode: String, CaseIterable, Identifiable {
     case atmosphere = "Atmosphere", decorate = "Decorate", play = "Play"
@@ -119,6 +120,48 @@ struct Garland: Codable, Identifiable, Equatable {
     var points: [DeskPoint]
     var color: OrnamentColor
     var tinsel: Bool
+    // Optional on disk so both legacy saves and older builds remain compatible.
+    var multicolor: Bool? = nil
+    var isMulticolor: Bool { multicolor == true && !tinsel }
+}
+enum GarlandLighting {
+    static let palette: [OrnamentColor] = [.ruby,.gold,.green,.ice,.pearl]
+    static func color(_ g: Garland,index: Int) -> OrnamentColor {
+        g.isMulticolor ? palette[index % palette.count] : g.color
+    }
+    static func pulse(time: Double,index: Int,mode: LightMode,reducedMotion: Bool) -> Double {
+        guard mode != .off else { return 0 }
+        guard mode == .twinkle && !reducedMotion else { return 1 }
+        return 0.16 + 0.84 * (0.5 + 0.5 * sin(2.7*time + Double(index)*1.44))
+    }
+    // Even arc-length sampling, independent of input mouse event frequency.
+    static func bulbs(on points: [DeskPoint],spacing: Double = 16) -> [DeskPoint] {
+        guard points.count > 1, spacing > 0 else { return [] }
+        var result: [DeskPoint] = [], run = 0.0, next = 0.0
+        for (a,b) in zip(points,points.dropFirst()) {
+            let length = hypot((b.x-a.x)*TreeGeometry.width,(b.y-a.y)*TreeGeometry.height)
+            guard length > 0.001 else { continue }
+            while next <= run + length {
+                let t = min(1,max(0,(next-run)/length))
+                result.append(DeskPoint(x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t))
+                next += spacing
+            }
+            run += length
+        }
+        return result
+    }
+}
+enum ReindeerLayout {
+    // At the right edge, face inward, including in an above-window actor.
+    static func facesRight(position: Double,center: Double) -> Bool { position <= center }
+}
+enum GreetingLayout {
+    static func fit(_ content:CGSize,in viewport:CGRect,padding:CGFloat=12)->CGRect? {
+        guard content.width>0,content.height>0,viewport.width>padding*2,viewport.height>padding*2 else {return nil}
+        let scale=min((viewport.width-padding*2)/content.width,(viewport.height-padding*2)/content.height)
+        let size=CGSize(width:content.width*scale,height:content.height*scale)
+        return CGRect(x:viewport.midX-size.width/2,y:viewport.midY-size.height/2,width:size.width,height:size.height)
+    }
 }
 struct SnowFigure: Codable, Identifiable, Equatable {
     var id = UUID()

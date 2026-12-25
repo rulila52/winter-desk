@@ -15,7 +15,7 @@ ARCH=$(uname -m)
 SDK=$(xcrun --sdk macosx --show-sdk-path)
 echo "Building with SDK $(xcrun --sdk macosx --show-sdk-version), deployment target macOS 13"
 xcrun --sdk macosx swiftc -sdk "$SDK" -swift-version 5 -parse-as-library -target "$ARCH-apple-macosx13.0" \
-  WinterDeskModel.swift WinterArtwork.swift WinterScene.swift WinterDesk.swift -o "$BUNDLE/Contents/MacOS/WinterDesk"
+  WinterDeskModel.swift WinterArtwork.swift WinterScene.swift GreetingView.swift WinterDesk.swift -o "$BUNDLE/Contents/MacOS/WinterDesk"
 codesign --force --sign - "$BUNDLE"
 codesign --verify --strict "$BUNDLE"
 # Building is separate from installation; never stop the installed app here.
