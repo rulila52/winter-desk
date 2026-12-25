@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.3 - 25.12.2026
 
 - Open the panel on the display where the menu-bar icon was clicked or the app was reopened; choose the corresponding enabled scene without silently changing display scope. Returning from interaction retains the selected scene.
 
