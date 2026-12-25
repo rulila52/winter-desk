@@ -29,3 +29,9 @@ Windows-side checks: scripts/plist/ICNS and source structure only; native build 
 ## Unreleased monitor selection acceptance
 
 Use two displays including different scale and negative origins. Open menu-bar icon on each: panel fits that screen and selects its enabled scene. Main-only mode must not enable a new scene automatically. Close/reopen, return from play by Escape, and disconnect a display. Native Mac build and physical validation pending.
+
+## Unreleased compact menu-bar icon acceptance
+
+- [ ] Compare the icon in the same menu bar as MouseInvert and the other utility (light/dark mode, standard/Retina displays and Tahoe with/not without a notch). Verify native click target, accessibility, and no truncation. Exact SwiftUI MenuBarExtra spacing may vary by macOS.
+- [ ] Native tests verify the 16-point shared canvas, templating and accessibility descriptions for the square chevron, snowflake and brush.
+- [ ] System Icons Bar: the separate Advanced 14-point separator still expands, rejects invalid placement, hides and restores items safely. Winter Desk: switching between snowflake and brush should not move neighboring menu-bar items.

@@ -2,6 +2,7 @@ import Foundation
 import CoreGraphics
 @main struct ModelTests {
     static func main() throws {
+        CompactStatusIconTests.run()
         // Every combination of mode, active interaction, display and backdrop visibility.
         for mode in DeskMode.allCases {
             for active in [false,true] {

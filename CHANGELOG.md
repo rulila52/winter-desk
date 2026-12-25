@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Use a compact content-width menu-bar icon consistent with System Icons Bar and closer to MouseInvert; switching between snowflake and interaction brush keeps the icon canvas width unchanged.
+
 ## 0.3.3 - 25.12.2026
 
 - Open the panel on the display where the menu-bar icon was clicked or the app was reopened; choose the corresponding enabled scene without silently changing display scope. Returning from interaction retains the selected scene.

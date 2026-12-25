@@ -147,11 +147,11 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        statusItem=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
+        statusItem=NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
         statusItem.autosaveName="WinterDesk.control"
         statusItem.isVisible=true
-        statusItem.button?.image=NSImage(systemSymbolName:"snowflake",accessibilityDescription:"Winter Desk")
-        statusItem.button?.image?.isTemplate=true
+        statusItem.button?.imagePosition = .imageOnly
+        updateStatusIcon()
         statusItem.button?.target=self;statusItem.button?.action=#selector(togglePanel)
         statusItem.button?.toolTip="Winter Desk"
         observer=NotificationCenter.default.addObserver(forName:NSApplication.didChangeScreenParametersNotification,object:nil,queue:.main) { [weak self] _ in
@@ -332,9 +332,8 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         layers.values.forEach {$0.scene.cancelPending()};applyAll()
     }
     private func updateStatusIcon() {
-        statusItem?.button?.image=NSImage(systemSymbolName:interactionActive ? "paintbrush.pointed.fill" : "snowflake",
-                                         accessibilityDescription:interactionActive ? "Winter Desk: interaction active" : "Winter Desk")
-        statusItem?.button?.image?.isTemplate=true
+        statusItem?.button?.image=CompactStatusIcon.make(interactionActive ? "paintbrush.pointed.fill" : "snowflake",
+                                                        description:interactionActive ? "Winter Desk: interaction active" : "Winter Desk")
     }
     func beginInteraction() {
         guard mode != .atmosphere, settings.decorationsVisible,
