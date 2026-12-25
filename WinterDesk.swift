@@ -151,9 +151,10 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         statusItem.autosaveName="WinterDesk.control"
         statusItem.isVisible=true
         statusItem.button?.imagePosition = .imageOnly
-        updateStatusIcon()
+        statusItem.button?.image=CompactStatusIcon.make("snowflake",description:"Winter Desk")
+        updateInteractionStatus()
         statusItem.button?.target=self;statusItem.button?.action=#selector(togglePanel)
-        statusItem.button?.toolTip="Winter Desk"
+
         observer=NotificationCenter.default.addObserver(forName:NSApplication.didChangeScreenParametersNotification,object:nil,queue:.main) { [weak self] _ in
             Task { @MainActor in self?.rebuildDisplays() }
         }
@@ -326,14 +327,15 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         interactionGeneration += 1
         interactionActive=false
         mode=next
-        updateStatusIcon()
+        updateInteractionStatus()
         if next == .decorate {tool=decorateTool}
         if next == .play {tool=playTool}
         layers.values.forEach {$0.scene.cancelPending()};applyAll()
     }
-    private func updateStatusIcon() {
-        statusItem?.button?.image=CompactStatusIcon.make(interactionActive ? "paintbrush.pointed.fill" : "snowflake",
-                                                        description:interactionActive ? "Winter Desk: interaction active" : "Winter Desk")
+    private func updateInteractionStatus() {
+        let description=interactionActive ? "Winter Desk: interaction active" : "Winter Desk"
+        statusItem?.button?.toolTip=description
+        statusItem?.button?.setAccessibilityLabel(description)
     }
     func beginInteraction() {
         guard mode != .atmosphere, settings.decorationsVisible,
@@ -343,7 +345,7 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
         interactionGeneration += 1
         let generation=interactionGeneration
         interactionActive=true
-        updateStatusIcon();applyAll()
+        updateInteractionStatus();applyAll()
         layer.overlay.makeKeyAndOrderFront(nil)
         if layer.overlay.makeFirstResponder(layer.view) {
             panel?.orderOut(nil)
@@ -372,7 +374,7 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
             layer.scene.cancelPending()
             layer.overlay.ignoresMouseEvents=true;layer.overlay.interactive=false
         }
-        updateStatusIcon()
+        updateInteractionStatus()
         // Explicit exits hand keyboard focus to the panel without hiding the scene.
         // If focus cannot transfer (or the app deactivated), preserve the old
         // order-out fallback for any overlay that is still the key window.
@@ -401,7 +403,7 @@ final class DeskController: NSObject, NSApplicationDelegate, NSWindowDelegate, O
     func setMulticolorLights(_ value:Bool) {multicolorLights=value;applyAll()}
     func setSetting<T>(_ path:WritableKeyPath<WinterSettings,T>,_ value:T) {
         settings[keyPath:path]=value
-        if !settings.decorationsVisible {interactionGeneration += 1;interactionActive=false;mode = .atmosphere;updateStatusIcon()}
+        if !settings.decorationsVisible {interactionGeneration += 1;interactionActive=false;mode = .atmosphere;updateInteractionStatus()}
         save();applyAll()
     }
     func setLightingMode(_ value:LightMode) {

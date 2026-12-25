@@ -28,7 +28,7 @@ Requires Xcode Command Line Tools. Use bash install.sh to compile, install and s
 - **Play:** choose snowballs, snowman or gifts and Start on desktop. Snow marks melt; click three times near the same location to build a snowman; click presents to release stars.
 - **Finish / Esc:** restore normal clicks immediately and reopen the panel. Reopen the panel from the menu bar to change tools or stop. Switching to another app, closing the panel, changing displays, or disabling decorations also exits interaction. No interaction mode is persisted.
 - Toggle the main switch to hide everything, or Quit. Original wallpaper and real files remain unchanged.
-The menu-bar control uses native adaptive status-item width and the same compact 16-point image canvas as System Icons Bar. The snowflake and active-interaction brush retain the same canvas size.
+The menu-bar control uses native adaptive status-item width and the same compact 16-point image canvas as System Icons Bar. The snowflake stays visible in every mode; the tooltip and accessibility label report whether desktop interaction is active.
 
 ## State and limits
 

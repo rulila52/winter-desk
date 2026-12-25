@@ -107,7 +107,7 @@ jobs:
           fi
           cat > release-notes.md <<'NOTES'
           ## What's new
-          - Open the controls on the display where the menu-bar icon was clicked or the app was reopened; select its enabled scene while retaining display scope.
+          - Use a compact snowflake menu-bar icon that stays unchanged in all modes. The tooltip and accessibility label still indicate active desktop interaction.
 
           ## Installation
           Choose arm64 for Apple Silicon or x86_64 for Intel.

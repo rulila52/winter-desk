@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.4 - 25.12.2026
 
-- Use a compact content-width menu-bar icon consistent with System Icons Bar and closer to MouseInvert; switching between snowflake and interaction brush keeps the icon canvas width unchanged.
+- Use a compact, permanent snowflake menu-bar icon. The tooltip and accessibility label still indicate active desktop interaction.
 
 ## 0.3.3 - 25.12.2026
 
